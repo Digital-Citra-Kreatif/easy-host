@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\BelongsToSelect;
 use Sunrice\Admin\Resources\Forms\Form;
@@ -190,7 +189,9 @@ final class SiteResource extends Resource
         if ($record->isLive()) {
             $status->link('Open preview', route('sunrice.admin.sites.preview', $record, absolute: false));
         } elseif ($record->current_deployment_id === null) {
-            $status->notice('Nothing deployed yet.', Card::INFO, 'Ask your AI agent: "host this folder using easyhost" with this site\'s subdomain.');
+            $status->notice('Nothing deployed yet.', Card::INFO, $user->can('sites.deploy')
+                ? 'Upload a ZIP or deploy this site with an AI agent.'
+                : null);
         } else {
             $status->notice('Offline: visitors see an "offline" page.', Card::WARNING);
         }
@@ -203,7 +204,7 @@ final class SiteResource extends Resource
             Card::make('Deployments')
                 ->description('Newest first. Use Roll back to show an older one.')
                 ->list('Latest', $deployments->map(fn (Deployment $d) => [
-                    'label' => '#'.$d->id.($d->id === $record->current_deployment_id ? ' (live)' : ''),
+                    'label' => '#'.$d->id.($d->id === $record->current_deployment_id ? ($record->isLive() ? ' (live)' : ' (current)') : ''),
                     'meta' => "{$d->file_count} files · {$d->humanSize()} · {$d->source}".($d->creator ? " · {$d->creator->name}" : ''),
                     'at' => $d->created_at,
                 ]), empty: 'No deployments yet.'),

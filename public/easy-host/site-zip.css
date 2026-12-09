@@ -1,0 +1,35 @@
+/*
+ * Edit Site: once the editor shows its info cards beside the form (Tailwind's xl, 80rem), the
+ * "Upload a new build" card joins that column, under Preview and Deployments. The editor's own
+ * row (its form and info cards) becomes part of this grid through display: contents. If the
+ * editor's markup changes, these rules stop matching and the card stays below the editor.
+ */
+@media (min-width: 80rem) {
+    [data-easyhost-edit]:has(> div > form) {
+        display: grid;
+        grid-template-columns: minmax(0, 64rem) 20rem;
+        grid-template-rows: auto 1fr;
+        align-items: start;
+    }
+
+    [data-easyhost-edit] > div:has(> form) {
+        display: contents;
+    }
+
+    [data-easyhost-edit] > div:has(> form) > form {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+    }
+
+    /* Not sticky here: scrolled, it would slide over the upload card under it. */
+    [data-easyhost-edit] > div:has(> form) > :not(form) {
+        grid-column: 2;
+        grid-row: 1;
+        position: static;
+    }
+
+    [data-easyhost-edit]:has(> div > form) > [data-easyhost-zip-card] {
+        grid-column: 2;
+        grid-row: 2;
+    }
+}

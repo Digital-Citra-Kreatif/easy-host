@@ -11,6 +11,7 @@ use App\Ai\Tools\DownloadSite;
 use App\Ai\Tools\EasyHostGuide;
 use App\Ai\Tools\ListDeployments;
 use App\Http\Controllers\DownloadController;
+use App\Http\Controllers\PanelZipUploadController;
 use App\Http\Controllers\PreviewController;
 use App\Http\Middleware\UseEasyHostAdminShell;
 use App\Models\Deployment;
@@ -19,6 +20,8 @@ use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Support\Facades\Route;
+use Sunrice\Admin\Assets\AssetVersions;
+use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\Dashboard\Widget;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\PanelProvider;
@@ -34,6 +37,11 @@ final class AdminPanelProvider extends PanelProvider
             ->brand((string) config('app.name', 'Easy Host'))
             ->mediaLibrary(false)
             ->resources(SiteResource::class, WorkspaceResource::class)
+            ->bundle(PluginBundle::make('easy-host-site-zip')
+                ->module('/easy-host/site-zip.js?v='.app(AssetVersions::class)->file(public_path('easy-host/site-zip.js')))
+                ->style('/easy-host/site-zip.css?v='.app(AssetVersions::class)->file(public_path('easy-host/site-zip.css')))
+                ->pages('EasyHost/Sites/'))
+            ->share('easyhostZip', fn () => request()->attributes->get('easyhost.zip'))
             ->permissions(
                 Permission::make('sites.deploy', 'Deploy static builds to sites', 'Sites')->short('Deploy'),
                 Permission::make('sites.download', 'Download site builds as ZIP', 'Sites')->short('Download'),
@@ -51,6 +59,11 @@ final class AdminPanelProvider extends PanelProvider
 
                 Route::get('sites/{site}/download', [DownloadController::class, 'panel'])
                     ->name('sites.download')
+                    ->whereNumber('site');
+
+                Route::post('sites/zip', [PanelZipUploadController::class, 'store'])->name('sites.zip.store');
+                Route::post('sites/{site}/zip', [PanelZipUploadController::class, 'update'])
+                    ->name('sites.zip.update')
                     ->whereNumber('site');
             })
             ->widgets(

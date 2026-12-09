@@ -7,6 +7,7 @@ use App\Models\Deployment;
 use App\Models\Site;
 use App\Models\User;
 use App\Models\Workspace;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
@@ -17,7 +18,7 @@ use Throwable;
 /**
  * Every change to a site goes through here (dashboard actions, MCP tools
  * and the deploy API), so all of them behave the same. The disk follows the
- * database through SiteObserver.
+ * committed database through SiteObserver and PreviewSync.
  */
 class SiteManager
 {
@@ -40,30 +41,66 @@ class SiteManager
         ]);
     }
 
-    /** Unpack a zip as the site's new deployment and make it live. */
-    public function deploy(Site $site, string $zipPath, ?User $user, string $source = 'mcp', ?string $note = null): Deployment
+    /** Unpack a zip as the site's new current deployment. MCP publishes it; dashboard uploads keep the site's setting. */
+    public function deploy(Site $site, string $zipPath, ?User $user, string $source = 'mcp', ?string $note = null, bool $publish = true): Deployment
     {
-        $deployment = Deployment::create([
-            'site_id' => $site->id,
-            'source' => $source,
-            'note' => $note,
-            'created_by' => $user?->id,
-        ]);
-
+        $build = $this->stage($zipPath);
         try {
-            $stats = $this->extractor->extract($zipPath, $this->storage->deploymentDir($site->subdomain, $deployment->id));
+            return $this->install($site, $build, $user, $source, $note, $publish);
+        } finally {
+            $this->discard($build);
+        }
+    }
+
+    /** Unpack and check a zip before anything is saved. Discard it unless it is installed. */
+    public function stage(string $zipPath): StagedBuild
+    {
+        $dir = $this->storage->stagingDir();
+        try {
+            return new StagedBuild($dir, $this->extractor->extract($zipPath, $dir));
         } catch (Throwable $e) {
-            $deployment->delete();
+            $this->storage->discardStaging($dir);
             throw $e;
         }
+    }
 
-        $deployment->update($stats);
-        $site->update(['current_deployment_id' => $deployment->id, 'published' => true]);
-        $this->prune($site);
+    public function discard(StagedBuild $build): void
+    {
+        $this->storage->discardStaging($build->path);
+    }
 
-        app(ActivityLog::class)->record('deployed', 'sites', $site, $site->name, [
-            'note' => "Deployment #{$deployment->id}: {$stats['file_count']} files ({$deployment->humanSize()})",
-        ]);
+    /**
+     * Save a staged upload as the site's current deployment. The files move into
+     * place under the site's row lock, before the save commits; the preview
+     * switches only once it has (SiteObserver → PreviewSync), so a rolled-back
+     * upload is never served. $check gets the locked, fresh site first.
+     *
+     * @param  (Closure(Site): void)|null  $check
+     */
+    public function install(Site $site, StagedBuild $build, ?User $user, string $source = 'mcp', ?string $note = null, bool $publish = true, ?Closure $check = null): Deployment
+    {
+        $deployment = DB::transaction(function () use ($site, $build, $user, $source, $note, $publish, $check): Deployment {
+            $record = Site::query()->lockForUpdate()->findOrFail($site->id);
+            if ($check !== null) {
+                $check($record);
+            }
+            $deployment = $record->deployments()->create([
+                'source' => $source,
+                'note' => $note,
+                'created_by' => $user?->id,
+                ...$build->stats,
+            ]);
+            $this->storage->install($build->path, $record->subdomain, $deployment->id);
+            $record->update(['current_deployment_id' => $deployment->id, ...($publish ? ['published' => true] : [])]);
+            $this->prune($record);
+
+            app(ActivityLog::class)->record('deployed', 'sites', $record, $record->name, [
+                'note' => "Deployment #{$deployment->id}: {$deployment->file_count} files ({$deployment->humanSize()})",
+            ]);
+
+            return $deployment;
+        });
+        $site->refresh();
 
         return $deployment;
     }
@@ -86,10 +123,15 @@ class SiteManager
         if ($deployment->site_id !== $site->id) {
             throw new SiteException('That deployment belongs to another site.');
         }
-        if (! is_dir($this->storage->deploymentDir($site->subdomain, $deployment->id))) {
-            throw new SiteException('The files of that deployment are no longer kept.');
-        }
-        $site->update(['current_deployment_id' => $deployment->id]);
+        DB::transaction(function () use ($site, $deployment): void {
+            $record = Site::query()->lockForUpdate()->findOrFail($site->id);
+            $stored = $this->storage->locateDeployment($record->subdomain, $deployment->id) !== null;
+            if (! $stored || ! $record->deployments()->whereKey($deployment->id)->exists()) {
+                throw new SiteException('The files of that deployment are no longer kept.');
+            }
+            $record->update(['current_deployment_id' => $deployment->id]);
+        });
+        $site->refresh();
     }
 
     /** A new site with a copy of this site's current deployment. */
@@ -122,8 +164,8 @@ class SiteManager
         if ($deployment === null) {
             throw new SiteException('This site has nothing deployed yet.');
         }
-        $dir = $this->storage->deploymentDir($site->subdomain, $deployment->id);
-        if (! is_dir($dir)) {
+        $dir = $this->storage->locateDeployment($site->subdomain, $deployment->id);
+        if ($dir === null) {
             throw new SiteException('The files of that deployment are no longer kept.');
         }
 
@@ -145,17 +187,16 @@ class SiteManager
         return $site->subdomain.'-'.($deployment?->created_at?->format('Ymd-His') ?? 'site').'.zip';
     }
 
-    /** Remove old deployments beyond the configured number (never the current one). */
-    public function prune(Site $site): void
+    /** Old deployments beyond the configured number (never the current one). PreviewSync removes their folders after the commit. */
+    private function prune(Site $site): void
     {
         $keep = max(1, (int) config('easyhost.keep_deployments'));
-        $site->deployments()
+        $expired = $site->deployments()
             ->where('id', '!=', $site->current_deployment_id)
-            ->skip($keep - 1)->take(PHP_INT_MAX)->get()
-            ->each(function (Deployment $old) use ($site) {
-                $this->storage->deleteDeployment($site->subdomain, $old->id);
-                $old->delete();
-            });
+            ->skip($keep - 1)->take(PHP_INT_MAX)->pluck('id');
+        if ($expired->isNotEmpty()) {
+            Deployment::query()->whereKey($expired)->delete();
+        }
     }
 
     private function validateSubdomain(string $subdomain, ?Site $ignore = null): void
