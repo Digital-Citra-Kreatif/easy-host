@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exceptions\SiteException;
+use App\Models\Deployment;
+use App\Models\Site;
+use App\Models\User;
+use App\Services\SiteManager;
+use Illuminate\Http\Request;
+use Sunrice\Admin\Activity\ActivityLog;
+use Sunrice\Admin\Panel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class DownloadController extends Controller
+{
+    public function __construct(private SiteManager $sites) {}
+
+    /** Session-authenticated download from the admin panel. */
+    public function panel(Request $request, Site $site): BinaryFileResponse
+    {
+        $user = auth(app(Panel::class)->getGuard())->user();
+        abort_unless($user instanceof User && $user->can('sites.download') && $user->belongsToWorkspace($site->workspace_id), 403);
+
+        return $this->streamZip($request, $site);
+    }
+
+    /** Signed-URL download (15-minute link returned by MCP download_site). */
+    public function signed(Request $request, Site $site): BinaryFileResponse
+    {
+        return $this->streamZip($request, $site, viaSignedLink: true);
+    }
+
+    private function streamZip(Request $request, Site $site, bool $viaSignedLink = false): BinaryFileResponse
+    {
+        $deployment = null;
+        if ($request->filled('deployment')) {
+            $deployment = Deployment::query()
+                ->where('site_id', $site->id)
+                ->findOrFail((int) $request->input('deployment'));
+        }
+
+        try {
+            $zipPath = $this->sites->zip($site, $deployment);
+        } catch (SiteException $e) {
+            abort(404, $e->getMessage());
+        }
+
+        $used = $deployment ?? $site->currentDeployment;
+        app(ActivityLog::class)->record('downloaded', 'sites', $site, $site->name, array_filter([
+            'note' => ($used ? "Deployment #{$used->id}" : 'Current deployment').($viaSignedLink ? ' (signed link)' : ''),
+        ]));
+
+        return response()
+            ->download($zipPath, $this->sites->downloadName($site, $used), [
+                'Content-Type' => 'application/zip',
+            ])
+            ->deleteFileAfterSend(true);
+    }
+}

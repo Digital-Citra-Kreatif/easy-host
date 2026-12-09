@@ -1,0 +1,174 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Admin\SiteResource;
+use App\Ai\Tools\DeploySite;
+use App\Ai\Tools\DownloadSite;
+use App\Ai\Tools\ListDeployments;
+use App\Http\Controllers\PreviewController;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Services\SiteManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
+use Sunrice\Admin\Actions\Permissions\SeedRoles;
+use Sunrice\Admin\Actions\Permissions\SyncPermissions;
+use Sunrice\Admin\Ai\PanelServer;
+use Tests\TestCase;
+use ZipArchive;
+
+class WorkspaceScopingAndMcpTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $sitesRoot;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->sitesRoot = sys_get_temp_dir().'/easyhost-mcp-'.bin2hex(random_bytes(4));
+        config()->set('easyhost.sites_path', $this->sitesRoot);
+        config()->set('easyhost.preview_domain', 'demo-ku.com');
+        config()->set('easyhost.preview_scheme', 'https');
+
+        app(SyncPermissions::class)->handle();
+        app(SeedRoles::class)->handle();
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->sitesRoot);
+        parent::tearDown();
+    }
+
+    private function mcpJson(object $response): array
+    {
+        $content = (\Closure::bind(fn () => $this->content(), $response, $response))();
+
+        return json_decode((string) ($content[0] ?? '{}'), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function makeZipBytes(array $files): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'eh-zip-').'.zip';
+        $zip = new ZipArchive;
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        foreach ($files as $name => $content) {
+            $zip->addFromString($name, $content);
+        }
+        $zip->close();
+        $bytes = file_get_contents($path);
+        @unlink($path);
+
+        return $bytes;
+    }
+
+    public function test_workspace_scoping_isolates_members_and_allows_super_admin(): void
+    {
+        $wsA = Workspace::create(['name' => 'Alpha', 'slug' => 'alpha']);
+        $wsB = Workspace::create(['name' => 'Beta', 'slug' => 'beta']);
+
+        $memberA = User::factory()->create();
+        $memberA->assignRole('member');
+        $wsA->users()->attach($memberA->id, ['role' => 'member']);
+
+        $super = User::factory()->create();
+        $super->assignRole(config('sunrice-admin.super_admin_role', 'super-admin'));
+
+        $manager = app(SiteManager::class);
+        $siteA = $manager->create($wsA, 'Alpha Site', 'alpha-site', $memberA);
+        $siteB = $manager->create($wsB, 'Beta Site', 'beta-site', $super);
+
+        // Member A only sees Alpha Site
+        $this->actingAs($memberA);
+        $this->assertSame([$siteA->id], SiteResource::query()->pluck('id')->all());
+
+        // Member A cannot download Beta Site
+        $this->get(route('sunrice.admin.sites.download', $siteB))->assertForbidden();
+
+        // Super admin sees both
+        $this->actingAs($super);
+        $this->assertEqualsCanonicalizing([$siteA->id, $siteB->id], SiteResource::query()->pluck('id')->all());
+    }
+
+    public function test_mcp_deploy_list_deployments_and_signed_download_flow(): void
+    {
+        $ws = Workspace::create(['name' => 'Design', 'slug' => 'design']);
+        $otherWs = Workspace::create(['name' => 'Other', 'slug' => 'other']);
+
+        $designer = User::factory()->create();
+        $designer->assignRole('member');
+        $ws->users()->attach($designer->id, ['role' => 'member']);
+
+        $otherSite = app(SiteManager::class)->create($otherWs, 'Secret', 'secret-site', null);
+
+        // 1. Call deploy_site via MCP
+        $response = PanelServer::actingAs($designer)->tool(DeploySite::class, [
+            'name' => 'Client Demo',
+            'subdomain' => 'client-demo',
+            'note' => 'Initial build',
+        ]);
+        $response->assertOk();
+        $data = $this->mcpJson($response);
+
+        $this->assertSame('client-demo', $data['site']['subdomain']);
+        $this->assertSame('https://client-demo.demo-ku.com', $data['site']['url']);
+        $this->assertNotEmpty($data['upload_url']);
+
+        // 2. Upload zip to the returned single-use URL
+        $zipBytes = $this->makeZipBytes([
+            'index.html' => '<h1>Hello Client</h1>',
+            'robots.txt' => "User-agent: *\nAllow: /\n",
+        ]);
+
+        $upload = $this->call('POST', $data['upload_url'], [], [], [], [
+            'CONTENT_TYPE' => 'application/zip',
+        ], $zipBytes);
+
+        $upload->assertCreated()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('subdomain', 'client-demo')
+            ->assertJsonPath('file_count', 2);
+
+        // Token is single-use: second upload fails with 404
+        $retry = $this->call('POST', $data['upload_url'], [], [], [], [
+            'CONTENT_TYPE' => 'application/zip',
+        ], $zipBytes);
+        $retry->assertNotFound();
+
+        // 3. list_deployments works for own workspace and denies other workspace
+        $list = PanelServer::actingAs($designer)->tool(ListDeployments::class, ['site' => 'client-demo']);
+        $list->assertOk();
+        $listData = $this->mcpJson($list);
+        $this->assertCount(1, $listData['deployments']);
+        $this->assertTrue($listData['deployments'][0]['live']);
+
+        $denied = PanelServer::actingAs($designer)->tool(ListDeployments::class, ['site' => $otherSite->subdomain]);
+        $denied->assertHasErrors();
+
+        // 4. download_site returns signed URL that serves a valid ZIP
+        $dlTool = PanelServer::actingAs($designer)->tool(DownloadSite::class, ['site' => 'client-demo']);
+        $dlTool->assertOk();
+        $dlData = $this->mcpJson($dlTool);
+
+        $dlResponse = $this->get($dlData['download_url']);
+        $dlResponse->assertOk();
+        $dlResponse->assertHeader('content-type', 'application/zip');
+
+        // Unsigned URL is rejected
+        $this->get(route('easyhost.sites.signed-download', ['site' => $data['site']['id']]))->assertForbidden();
+
+        // 5. Preview controller serves with X-Robots-Tag noindex and forces robots.txt Disallow: /
+        $controller = app(PreviewController::class);
+        $page = $controller->show(Request::create('/'), 'client-demo', '');
+        $this->assertSame(200, $page->getStatusCode());
+        $this->assertSame('noindex, nofollow, noarchive', $page->headers->get('X-Robots-Tag'));
+
+        $robots = $controller->show(Request::create('/robots.txt'), 'client-demo', 'robots.txt');
+        $this->assertSame(200, $robots->getStatusCode());
+        $this->assertSame("User-agent: *\nDisallow: /\n", $robots->getContent());
+        $this->assertSame('noindex, nofollow, noarchive', $robots->headers->get('X-Robots-Tag'));
+    }
+}

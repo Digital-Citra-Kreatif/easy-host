@@ -1,0 +1,14 @@
+[Unit]
+Description=Easy Host Laravel Queue Worker
+After=network.target mysql.service
+
+[Service]
+User=www-data
+Group=www-data
+Restart=always
+RestartSec=3
+WorkingDirectory=/var/www/easy-host
+ExecStart=/usr/bin/php /var/www/easy-host/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+
+[Install]
+WantedBy=multi-user.target

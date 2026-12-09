@@ -1,0 +1,73 @@
+# Easy Host — Caddyfile (production VPS, no Docker)
+#
+# Requires Caddy built with the Cloudflare DNS module (caddy-dns/cloudflare)
+# for automatic wildcard TLS via DNS-01. Set CLOUDFLARE_API_TOKEN in
+# /etc/caddy/env (Zone:DNS:Edit permission on demo-ku.com).
+
+# 1. Dashboard, REST API, and MCP server
+host.demo-ku.com {
+	encode zstd gzip
+
+	root * /var/www/easy-host/public
+	php_fastcgi unix//run/php/php8.4-fpm.sock
+	file_server
+
+	request_body {
+		max_size 110MB
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+# 2. Client preview sites (*.demo-ku.com)
+*.demo-ku.com {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+
+	encode zstd gzip
+
+	# Block search engine indexing on every response
+	header {
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	# Always override robots.txt to disallow crawlers
+	@robots path /robots.txt
+	handle @robots {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "User-agent: *\nDisallow: /\n" 200
+	}
+
+	# Serve static files straight from disk: /srv/easyhost/sites/{subdomain}/current
+	# {labels.2} is the subdomain for <sub.demo-ku.com>.
+	handle {
+		root * /srv/easyhost/sites/{labels.2}/current
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+
+	# Unpublished or unknown subdomains show the offline page
+	handle_errors {
+		@notfound expression {err.status_code} == 404
+		handle @notfound {
+			# Serve the site's own 404.html if it exists, otherwise the global offline page
+			@custom404 file /404.html
+			handle @custom404 {
+				rewrite * /404.html
+				file_server
+			}
+			handle {
+				root * /var/www/easy-host/deploy
+				rewrite * /offline.html
+				file_server
+			}
+		}
+	}
+}
