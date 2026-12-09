@@ -39,6 +39,15 @@ class PreviewCardNavigationTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_panel_shell_loads_the_versioned_preview_tab_script(): void
+    {
+        $hash = substr(hash_file('sha256', public_path('easy-host/preview-tabs.js')), 0, 12);
+        $this->get(route('sunrice.admin.login'))->assertOk()
+            ->assertSee('/easy-host/preview-tabs.js?v='.$hash, escape: false)
+            ->assertSee('data-easyhost-preview-route="/admin/sites/__site__/preview"', escape: false);
+        $this->get('/up')->assertOk()->assertDontSee('preview-tabs.js');
+    }
+
     public function test_open_preview_hands_the_browser_off_to_the_live_subdomain(): void
     {
         [$site, $member, $links, $headers] = $this->deployedSite();

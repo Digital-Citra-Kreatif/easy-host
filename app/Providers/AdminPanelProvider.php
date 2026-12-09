@@ -12,6 +12,7 @@ use App\Ai\Tools\EasyHostGuide;
 use App\Ai\Tools\ListDeployments;
 use App\Http\Controllers\DownloadController;
 use App\Http\Controllers\PreviewController;
+use App\Http\Middleware\UseEasyHostAdminShell;
 use App\Models\Deployment;
 use App\Models\Site;
 use App\Models\User;
@@ -29,6 +30,7 @@ final class AdminPanelProvider extends PanelProvider
     {
         return $panel
             ->path('admin')
+            ->middleware([UseEasyHostAdminShell::class])
             ->brand((string) config('app.name', 'Easy Host'))
             ->mediaLibrary(false)
             ->resources(SiteResource::class, WorkspaceResource::class)
