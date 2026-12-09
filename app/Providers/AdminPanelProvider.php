@@ -8,6 +8,7 @@ use App\Admin\SiteResource;
 use App\Admin\WorkspaceResource;
 use App\Ai\Tools\DeploySite;
 use App\Ai\Tools\DownloadSite;
+use App\Ai\Tools\EasyHostGuide;
 use App\Ai\Tools\ListDeployments;
 use App\Http\Controllers\DownloadController;
 use App\Models\Deployment;
@@ -165,21 +166,22 @@ final class AdminPanelProvider extends PanelProvider
                     }),
             )
             ->tools(
+                EasyHostGuide::class,
                 DeploySite::class,
                 DownloadSite::class,
                 ListDeployments::class,
             )
             ->aiInstructions(<<<'MD'
-### Hosting static sites with Easy Host
+### Easy Host (Static Preview Hosting)
 
-- **Deploy a local project**:
-  1. If the project has a build step (Vite, Astro, Next static export, etc.), run the build locally first so you have a static output folder containing `index.html` (e.g. `dist/` or `build/`). For plain HTML/CSS/JS, use the folder containing `index.html`.
-  2. Call `deploy_site` with `name` (and optional `subdomain`, `workspace`, `note`) for a new site, or `site` (id or subdomain) to update an existing site.
-  3. Run the shell command returned by `deploy_site` (replacing `<BUILD_DIR>` with the folder containing `index.html`).
-  4. Report the preview URL back to the user. All previews are automatically `noindex` with `robots.txt` blocking search engines.
-- **Manage sites**: use `list_records` / `get_record` / `save_record` / `delete_record` on `sites`, and `run_action` on `sites` for `publish`, `unpublish`, `clone`, and `rollback`.
-- **Inspect deployments**: use `list_deployments`.
-- **Download a site as ZIP**: use `download_site` to get a temporary signed download URL and `curl` command.
+- **Save tokens**: Do NOT call `get_panel_info` or `list_records` first for Easy Host tasks. Call `easyhost_guide` once if you need your workspace slugs, existing sites, limits, or action schemas — or call `deploy_site` directly if you already know the target `site` / `subdomain`.
+- **Static sites only**: HTML, CSS, JS, and assets (no PHP/Node/SSR). Build Vite/Astro/Next static exports locally first so `<BUILD_DIR>` contains `index.html`.
+- **Deploy flow**:
+  1. Check existing sites (via `easyhost_guide(topic="context")`) before creating a new one; pass `site` (id or subdomain) to redeploy instead of creating a duplicate.
+  2. Call `deploy_site` (`site` to update, or `name` + optional `subdomain`/`workspace`/`note` to create).
+  3. Run the returned shell command with `<BUILD_DIR>` replaced by the folder containing `index.html` and confirm `{"ok":true}`.
+  4. Return the preview URL (all previews automatically send `X-Robots-Tag: noindex` and `robots.txt` `Disallow: /`).
+- **Manage**: `list_deployments`, `download_site`, or `run_action` on `sites` (`publish`, `unpublish`, `clone`, `rollback`). Always ask the user before `unpublish` or `delete_record`.
 MD);
     }
 }

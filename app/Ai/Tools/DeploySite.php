@@ -97,7 +97,7 @@ final class DeploySite extends Tool
             'upload_url' => $uploadUrl,
             'expires_in_minutes' => $ttl,
             'max_upload_mb' => (int) config('easyhost.max_upload_mb'),
-            'command' => "cd <BUILD_DIR> && zip -qr /tmp/eh-deploy.zip . && curl -fsS -X POST -H \"Content-Type: application/zip\" --data-binary @/tmp/eh-deploy.zip \"{$uploadUrl}\" && rm -f /tmp/eh-deploy.zip",
+            'command' => "cd <BUILD_DIR> && zip -qr /tmp/eh-deploy.zip . -x '.git/*' '*/.git/*' 'node_modules/*' '*/node_modules/*' '.env' '.env.*' '*.DS_Store' && curl -fsS -X POST -H \"Content-Type: application/zip\" --data-binary @/tmp/eh-deploy.zip \"{$uploadUrl}\" && rm -f /tmp/eh-deploy.zip",
             'next_step' => 'Replace <BUILD_DIR> with the local folder containing index.html (e.g. dist, build, or .), run the command, and share the returned preview URL with the user.',
         ]);
     }

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Admin\SiteResource;
 use App\Ai\Tools\DeploySite;
 use App\Ai\Tools\DownloadSite;
+use App\Ai\Tools\EasyHostGuide;
 use App\Ai\Tools\ListDeployments;
 use App\Http\Controllers\PreviewController;
 use App\Models\User;
@@ -170,5 +171,41 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $this->assertSame(200, $robots->getStatusCode());
         $this->assertSame("User-agent: *\nDisallow: /\n", $robots->getContent());
         $this->assertSame('noindex, nofollow, noarchive', $robots->headers->get('X-Robots-Tag'));
+    }
+
+    public function test_easyhost_guide_returns_scoped_context_and_supports_topic_filter(): void
+    {
+        $wsA = Workspace::create(['name' => 'Design', 'slug' => 'design']);
+        $wsB = Workspace::create(['name' => 'Private', 'slug' => 'private']);
+
+        $designer = User::factory()->create();
+        $designer->assignRole('member');
+        $wsA->users()->attach($designer->id, ['role' => 'member']);
+
+        $manager = app(SiteManager::class);
+        $manager->create($wsA, 'Landing', 'landing', $designer);
+        $manager->create($wsB, 'Secret', 'secret', null);
+
+        // Full guide returns all sections and only the user's workspaces/sites
+        $all = PanelServer::actingAs($designer)->tool(EasyHostGuide::class, []);
+        $all->assertOk();
+        $data = $this->mcpJson($all);
+
+        $this->assertArrayHasKey('context', $data);
+        $this->assertArrayHasKey('deploy', $data);
+        $this->assertArrayHasKey('manage', $data);
+        $this->assertArrayHasKey('limits', $data);
+        $this->assertSame(['design'], array_column($data['context']['workspaces'], 'slug'));
+        $this->assertSame(['landing'], array_column($data['context']['sites'], 'subdomain'));
+
+        // Topic filter returns only the requested section to save tokens
+        $ctxOnly = PanelServer::actingAs($designer)->tool(EasyHostGuide::class, ['topic' => 'context']);
+        $ctxOnly->assertOk();
+        $ctxData = $this->mcpJson($ctxOnly);
+        $this->assertSame(['context'], array_keys($ctxData));
+
+        // Invalid topic returns an error
+        $invalid = PanelServer::actingAs($designer)->tool(EasyHostGuide::class, ['topic' => 'unknown']);
+        $invalid->assertHasErrors();
     }
 }

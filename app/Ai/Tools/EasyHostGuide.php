@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Ai\Tools;
+
+use App\Models\Site;
+use App\Models\User;
+use App\Models\Workspace;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Sunrice\Admin\Ai\Tool;
+use Sunrice\Admin\Panel;
+
+#[IsReadOnly]
+#[Description('Compact Easy Host playbook + your live workspace slugs, existing sites, upload limits, and exact action schemas. Call this ONCE instead of get_panel_info/list_records when starting an Easy Host task to save tokens and avoid duplicate sites.')]
+final class EasyHostGuide extends Tool
+{
+    protected string $name = 'easyhost_guide';
+
+    public function handle(Request $request): Response
+    {
+        $user = $this->user();
+        if (! $user) {
+            return Response::error('No authenticated user.');
+        }
+
+        $topic = strtolower(trim((string) $request->get('topic', 'all')));
+        if (! in_array($topic, ['all', 'context', 'deploy', 'manage', 'limits'], true)) {
+            return Response::error('Invalid topic. Use one of: all, context, deploy, manage, limits.');
+        }
+
+        $payload = [];
+
+        if ($topic === 'all' || $topic === 'context') {
+            $payload['context'] = $this->buildContext($user);
+        }
+
+        if ($topic === 'all' || $topic === 'deploy') {
+            $payload['deploy'] = [
+                'summary' => 'Easy Host serves static HTML/CSS/JS builds only (no PHP, Node, or SSR runtime). Every preview is private-by-obscurity with X-Robots-Tag: noindex and robots.txt Disallow: /.',
+                'steps' => [
+                    '1. Locate or build static output containing index.html (e.g. run npm run build -> dist/ or out/; plain HTML/CSS/JS uses the folder containing index.html).',
+                    '2. Check context.sites first: if updating an existing project, pass site="<subdomain or id>" to deploy_site so you do not create a duplicate.',
+                    '3. Call deploy_site. For a new site pass name (and optional subdomain, workspace if you have >1 workspace, note).',
+                    '4. Run the returned shell command with <BUILD_DIR> replaced by the folder containing index.html. Expect JSON {"ok":true,...}.',
+                    '5. Report the preview url from deploy_site back to the user.',
+                ],
+                'rules' => [
+                    'Never zip node_modules/, .git/, or .env files.',
+                    'For SPA routers (React/Vue/Vite), ensure base path is "/" and include a fallback or 404.html if needed.',
+                    'Upload URLs are single-use and expire after '.(int) config('easyhost.link_ttl_minutes', 15).' minutes. Call deploy_site again if a command fails.',
+                ],
+            ];
+        }
+
+        if ($topic === 'all' || $topic === 'manage') {
+            $payload['manage'] = [
+                'deployments' => 'Call list_deployments(site="<id or subdomain>") to inspect history and see which deployment is live.',
+                'download' => 'Call download_site(site="<id or subdomain>", deployment?=<id>) to get a signed ZIP download URL and curl command.',
+                'actions' => [
+                    'tool' => 'run_action',
+                    'resource' => 'sites',
+                    'available' => [
+                        'publish' => ['record' => '<site_id>', 'data' => []],
+                        'unpublish' => ['record' => '<site_id>', 'data' => [], 'confirm_first' => true],
+                        'clone' => ['record' => '<site_id>', 'data' => ['name' => '<new name>', 'subdomain' => '<optional>', 'workspace_id' => '<optional>']],
+                        'rollback' => ['record' => '<site_id>', 'data' => ['deployment' => '<optional deployment_id; omit for previous>']],
+                    ],
+                ],
+                'records' => 'Use save_record(resource="sites", id=<id>, data={name, subdomain, published}) to rename/move a site, or delete_record(resource="sites", id=<id>) after asking the user.',
+            ];
+        }
+
+        if ($topic === 'all' || $topic === 'limits') {
+            $payload['limits'] = [
+                'preview_url_format' => config('easyhost.preview_scheme', 'https').'://<subdomain>.'.config('easyhost.preview_domain', 'demo-ku.com'),
+                'max_upload_mb' => (int) config('easyhost.max_upload_mb', 100),
+                'max_files' => (int) config('easyhost.max_files', 5000),
+                'keep_deployments' => (int) config('easyhost.keep_deployments', 10),
+                'blocked_extensions' => array_values((array) config('easyhost.blocked_extensions', [])),
+                'ignored_paths' => array_values((array) config('easyhost.ignored_paths', [])),
+            ];
+        }
+
+        return $this->json($payload);
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'topic' => $schema->string()->description('Optional section filter to minimize tokens: "all" (default), "context" (your workspaces & sites), "deploy", "manage", or "limits".'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function buildContext(User $user): array
+    {
+        $ids = $user->workspaceIds();
+
+        $workspaces = Workspace::query()
+            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
+            ->orderBy('name')
+            ->get(['id', 'slug', 'name']);
+
+        $sites = Site::query()
+            ->with('workspace:id,slug')
+            ->when($ids !== null, fn ($q) => $q->whereIn('workspace_id', $ids))
+            ->latest('updated_at')
+            ->limit(30)
+            ->get(['id', 'workspace_id', 'name', 'subdomain', 'published', 'current_deployment_id']);
+
+        return [
+            'user' => $user->email,
+            'workspaces' => $workspaces->map(fn (Workspace $w) => [
+                'id' => $w->id,
+                'slug' => $w->slug,
+                'name' => $w->name,
+            ])->all(),
+            'sites' => $sites->map(fn (Site $s) => [
+                'id' => $s->id,
+                'subdomain' => $s->subdomain,
+                'name' => $s->name,
+                'workspace' => $s->workspace?->slug,
+                'status' => $s->status(),
+                'url' => $s->url(),
+            ])->all(),
+        ];
+    }
+
+    private function user(): ?User
+    {
+        $user = auth(app(Panel::class)->getGuard())->user();
+
+        return $user instanceof User ? $user : null;
+    }
+}

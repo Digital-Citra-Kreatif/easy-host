@@ -176,3 +176,5 @@ Or in JSON config (Cursor / Antigravity / other OAuth-capable MCP clients):
 > **Manual token alternative:** If an agent does not support MCP OAuth, open **Administration → AI access**, create a personal token (`sra_…`), and pass `"headers": { "Authorization": "Bearer sra_YOUR_TOKEN" }` (or `--header "Authorization: Bearer sra_YOUR_TOKEN"` in Claude Code). Connected OAuth agents also appear under **Administration → AI access** and can be revoked anytime.
 
 Then ask the agent: *"Host this project using easyhost"*.
+
+For standardized, token-saving agent instructions you can copy into `CLAUDE.md` or `.cursor/rules`, see `docs/MCP_AGENT_GUIDE.md`. Agents can also call the built-in `easyhost_guide` MCP tool at any time.
