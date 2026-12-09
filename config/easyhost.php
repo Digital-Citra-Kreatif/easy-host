@@ -35,6 +35,9 @@ return [
     /* Days a deleted (trashed) site is kept before its files are purged. */
     'purge_after_days' => (int) env('EASYHOST_PURGE_AFTER_DAYS', 30),
 
+    /* Days an MCP OAuth access token stays valid before the agent must re-authorize. */
+    'oauth_token_days' => (int) env('EASYHOST_OAUTH_TOKEN_DAYS', 90),
+
     'reserved_subdomains' => [
         'host', 'www', 'api', 'app', 'admin', 'mail', 'smtp', 'imap', 'pop',
         'ftp', 'ns1', 'ns2', 'mcp', 'static', 'assets', 'cdn', 'status',

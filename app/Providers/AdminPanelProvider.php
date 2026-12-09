@@ -110,7 +110,7 @@ final class AdminPanelProvider extends PanelProvider
                         'cards' => [
                             [
                                 'title' => '1. Connect your AI agent',
-                                'text' => 'Create an API token and connect /mcp in Claude, Cursor, or Antigravity.',
+                                'text' => 'Add /mcp in Claude, Cursor, or Antigravity to sign in with OAuth — or create a manual API token.',
                                 'url' => $user->can('sunrice.ai.connect') ? 'ai' : null,
                                 'icon' => 'key-round',
                             ],

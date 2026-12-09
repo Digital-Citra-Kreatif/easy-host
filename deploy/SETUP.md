@@ -154,28 +154,25 @@ Add the Laravel scheduler to `www-data`'s crontab (`sudo crontab -u www-data -e`
 
 1. Sign in at `https://host.demo-ku.com/admin`.
 2. Create a **Workspace** and add your team members (with the `member` role).
-3. Each designer opens **Administration → AI access** and creates a personal token (`sra_…`).
-4. Add the MCP server to their AI agent:
+3. Add the MCP server to their AI agent — **OAuth** handles sign-in automatically in the browser:
 
 ```bash
-# Claude Code
-claude mcp add --transport http easyhost https://host.demo-ku.com/mcp \
-  --header "Authorization: Bearer sra_YOUR_TOKEN"
+# Claude Code (OAuth — opens browser to approve)
+claude mcp add --transport http easyhost https://host.demo-ku.com/mcp
 ```
 
-Or in JSON config (Cursor / Antigravity / other MCP clients):
+Or in JSON config (Cursor / Antigravity / other OAuth-capable MCP clients):
 
 ```json
 {
   "mcpServers": {
     "easyhost": {
-      "url": "https://host.demo-ku.com/mcp",
-      "headers": {
-        "Authorization": "Bearer sra_YOUR_TOKEN"
-      }
+      "url": "https://host.demo-ku.com/mcp"
     }
   }
 }
 ```
+
+> **Manual token alternative:** If an agent does not support MCP OAuth, open **Administration → AI access**, create a personal token (`sra_…`), and pass `"headers": { "Authorization": "Bearer sra_YOUR_TOKEN" }` (or `--header "Authorization: Bearer sra_YOUR_TOKEN"` in Claude Code). Connected OAuth agents also appear under **Administration → AI access** and can be revoked anytime.
 
 Then ask the agent: *"Host this project using easyhost"*.
