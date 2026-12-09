@@ -188,7 +188,7 @@ final class SiteResource extends Resource
                 'Created by' => $record->creator?->name,
             ]);
         if ($record->isLive()) {
-            $status->link('Open preview', $record->url());
+            $status->link('Open preview', route('sunrice.admin.sites.preview', $record, absolute: false));
         } elseif ($record->current_deployment_id === null) {
             $status->notice('Nothing deployed yet.', Card::INFO, 'Ask your AI agent: "host this folder using easyhost" with this site\'s subdomain.');
         } else {

@@ -8,19 +8,30 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\SiteManager;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Support\Header;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class DownloadController extends Controller
 {
     public function __construct(private SiteManager $sites) {}
 
     /** Session-authenticated download from the admin panel. */
-    public function panel(Request $request, Site $site): BinaryFileResponse
+    public function panel(Request $request, Site $site): Response
     {
         $user = auth(app(Panel::class)->getGuard())->user();
         abort_unless($user instanceof User && $user->can('sites.download') && $user->belongsToWorkspace($site->workspace_id), 403);
+
+        // An Inertia visit expects a page, not binary data. Only build the ZIP on the browser's follow-up GET.
+        if ($request->header(Header::INERTIA)) {
+            return Inertia::location(route('sunrice.admin.sites.download', [
+                'site' => $site,
+                'deployment' => $request->query('deployment'),
+            ], absolute: false));
+        }
 
         return $this->streamZip($request, $site);
     }

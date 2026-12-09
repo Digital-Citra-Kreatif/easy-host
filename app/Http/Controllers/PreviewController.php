@@ -2,18 +2,29 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Site;
+use App\Models\User;
 use App\Services\SiteStorage;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Sunrice\Admin\Panel;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Local-development preview server (enabled only when EASYHOST_SERVE_PREVIEWS=true).
- * In production, Caddy serves /srv/easyhost/sites/{subdomain}/current directly.
- */
 class PreviewController extends Controller
 {
     public function __construct(private SiteStorage $storage) {}
 
+    /** The edit card uses Inertia links, so hand the external hop back to the browser. */
+    public function open(Request $request, Site $site): Response
+    {
+        $user = $request->user(app(Panel::class)->getGuard());
+        abort_unless($user instanceof User && $user->can('sites.update') && $user->belongsToWorkspace($site->workspace_id), 403);
+        abort_unless($site->isLive(), 404);
+
+        return Inertia::location($site->url());
+    }
+
+    /** Local-development preview server; in production the web server serves these files. */
     public function show(Request $request, string $subdomain, string $path = ''): Response
     {
         $headers = [

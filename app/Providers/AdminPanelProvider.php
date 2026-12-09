@@ -11,6 +11,7 @@ use App\Ai\Tools\DownloadSite;
 use App\Ai\Tools\EasyHostGuide;
 use App\Ai\Tools\ListDeployments;
 use App\Http\Controllers\DownloadController;
+use App\Http\Controllers\PreviewController;
 use App\Models\Deployment;
 use App\Models\Site;
 use App\Models\User;
@@ -42,6 +43,10 @@ final class AdminPanelProvider extends PanelProvider
                 'workspaces.view',
             ])
             ->routes(function () {
+                Route::get('sites/{site}/preview', [PreviewController::class, 'open'])
+                    ->name('sites.preview')
+                    ->whereNumber('site');
+
                 Route::get('sites/{site}/download', [DownloadController::class, 'panel'])
                     ->name('sites.download')
                     ->whereNumber('site');
