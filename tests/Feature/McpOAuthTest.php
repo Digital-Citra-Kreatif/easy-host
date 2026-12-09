@@ -61,6 +61,13 @@ class McpOAuthTest extends TestCase
             ->assertJsonPath('token_endpoint', route('mcp.oauth.token'))
             ->assertJsonPath('registration_endpoint', route('mcp.oauth.register'))
             ->assertJsonPath('code_challenge_methods_supported.0', 'S256');
+
+        // Stateless OAuth endpoints must not carry the `web` (session/CSRF) middleware group
+        foreach (['mcp.oauth.protected-resource', 'mcp.oauth.authorization-server', 'mcp.oauth.register', 'mcp.oauth.token'] as $name) {
+            $route = app('router')->getRoutes()->getByName($name);
+            $this->assertNotNull($route);
+            $this->assertNotContains('web', $route->gatherMiddleware(), "Route {$name} must not use web middleware");
+        }
     }
 
     public function test_full_oauth_pkce_flow_issues_working_mcp_bearer_token(): void
