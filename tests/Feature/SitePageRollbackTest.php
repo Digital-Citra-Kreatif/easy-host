@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Deployment;
 use App\Models\Site;
 use App\Models\User;
 use App\Models\Workspace;
@@ -54,10 +55,9 @@ class SitePageRollbackTest extends TestCase
         $deployments = $page['props']['easyhostSite']['deployments'];
         $this->assertSame('/admin/sites/'.$site->id.'/actions/rollback', $deployments['url']);
         $this->assertSame($two, $deployments['current']);
-        $this->assertTrue($deployments['live']);
         $this->assertSame([$two, $one], array_column($deployments['items'], 'id'));
         $this->assertSame(['#'.$two.' (live)', '#'.$one], array_column($deployments['items'], 'label'));
-        $this->assertSame('1 files · 11 B · mcp · Mia', $deployments['items'][1]['meta']);
+        $this->assertSame('1 file · 11 B · mcp · Mia', $deployments['items'][1]['meta']);
 
         // The page draws that card itself; the stock editor keeps its read-only card, listing the same.
         $this->assertSame(['Preview'], array_column($page['props']['aside'], 'title'));
@@ -107,7 +107,6 @@ class SitePageRollbackTest extends TestCase
         $edit = route('sunrice.admin.sites.edit', $site);
 
         $deployments = $this->actingAs($this->member)->get($edit)->assertOk()->viewData('page')['props']['easyhostSite']['deployments'];
-        $this->assertFalse($deployments['live']);
         $this->assertStringEndsWith(' (current)', $deployments['items'][0]['label']);
         $this->assertNotNull($deployments['url']);
 
@@ -143,7 +142,31 @@ class SitePageRollbackTest extends TestCase
         $site = app(SiteManager::class)->create($this->workspace, 'Empty', 'empty', $this->member);
         $page = $this->actingAs($this->member)->get(route('sunrice.admin.sites.edit', $site))->assertOk()->viewData('page');
 
-        $this->assertSame(['url' => null, 'current' => null, 'live' => false, 'items' => []], $page['props']['easyhostSite']['deployments']);
+        $this->assertSame(['url' => null, 'current' => null, 'items' => []], $page['props']['easyhostSite']['deployments']);
+    }
+
+    public function test_file_counts_read_naturally(): void
+    {
+        $this->assertSame(['0 files', '1 file', '2 files'], array_map(
+            fn (int $count): string => (new Deployment(['file_count' => $count]))->humanFileCount(),
+            [0, 1, 2],
+        ));
+    }
+
+    public function test_a_user_without_panel_access_gets_no_site_page_data(): void
+    {
+        [$site] = $this->siteWithTwoBuilds();
+        // Site rights without panel access (no default role is like this). The panel's middleware runs
+        // before its access check, and the 403 page carries what the panel shares.
+        $user = User::factory()->create()->givePermissionTo(['sites.view', 'sites.create', 'sites.update', 'sites.deploy']);
+        $this->workspace->users()->attach($user, ['role' => 'member']);
+
+        foreach ([route('sunrice.admin.sites.edit', $site), '/admin/sites/create'] as $url) {
+            $page = $this->actingAs($user)->get($url)->assertForbidden()->viewData('page');
+            $this->assertSame('Error', $page['component'], $url);
+            $this->assertArrayHasKey('easyhostSite', $page['props'], $url);
+            $this->assertNull($page['props']['easyhostSite'], $url);
+        }
     }
 
     /** @return array{Site, int, int} the site, its first deployment and its second (current) one */

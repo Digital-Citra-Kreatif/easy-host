@@ -227,7 +227,7 @@ final class SiteResource extends Resource
         return $site->deployments()->with('creator')->limit(10)->get()->map(fn (Deployment $d): array => [
             'id' => $d->id,
             'label' => '#'.$d->id.($d->id === $site->current_deployment_id ? ($site->isLive() ? ' (live)' : ' (current)') : ''),
-            'meta' => "{$d->file_count} files · {$d->humanSize()} · {$d->source}".($d->creator ? " · {$d->creator->name}" : ''),
+            'meta' => "{$d->humanFileCount()} · {$d->humanSize()} · {$d->source}".($d->creator ? " · {$d->creator->name}" : ''),
             'at' => Carbon::instance($d->created_at),
         ])->values()->all();
     }

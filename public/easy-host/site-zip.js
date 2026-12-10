@@ -5,7 +5,7 @@
 const runtime = window.Sunrice;
 const { t } = runtime;
 const React = runtime.modules.react;
-const { createElement: h, Fragment, useMemo, useRef, useState } = React;
+const { createElement: h, Fragment, useEffect, useMemo, useRef, useState } = React;
 const { Head, Link, router, useForm } = runtime.modules['@inertiajs/react'];
 const {
     Button, Card, CardContent, CardDescription, CardHeader, CardTitle, CollapsibleCard,
@@ -67,8 +67,9 @@ function savedValues(props, fallback) {
 }
 
 /**
- * A confirm dialog like Sunrice's: `const [ask, dialog] = useConfirm()`; a null question runs at once.
- * `options.title` and `options.confirm` replace "Are you sure?" and "Continue".
+ * A confirm dialog like Sunrice's: `const [ask, dialog, asking] = useConfirm()`; a null question runs at
+ * once, and `asking` is true while a question is open. `options.title` and `options.confirm` replace
+ * "Are you sure?" and "Continue".
  */
 function useConfirm() {
     const [pending, setPending] = useState(null);
@@ -114,7 +115,7 @@ function useConfirm() {
         ),
     );
 
-    return [ask, dialog];
+    return [ask, dialog, pending !== null];
 }
 
 // The site's read-only cards (SiteResource::aside()), drawn like Sunrice's InfoCards.
@@ -133,10 +134,16 @@ function eventLine(item, tag) {
     );
 }
 
+// A row of a list with actions: it reaches 0.5rem past the text on both sides (an inline margin: the
+// panel's CSS has no -mx-2), so a hover or focus ring fits around the text while the text lines up.
+const ROW = 'flex flex-col gap-0.5 rounded-md px-2 py-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
 /**
  * A list of events, drawn like Sunrice's: what and when on one line, its details under it; the first
- * few, then "Show more". An item `actionFor` names an action for (e.g. "Roll back") is a button that
- * calls `onSelect` with it, with the action's name at the end of its details line.
+ * few, then "Show more". With `onSelect` (the Deployments card), an item `actionFor` names an action
+ * for (e.g. "Roll back") is a button that calls `onSelect` with it, with the action's name at the end
+ * of its details line. Every row there is marked `data-easyhost-row`; one without an action takes
+ * focus only from code.
  */
 function EventList({ heading, empty, items, actionFor = () => null, onSelect = null, disabled = false }) {
     const [all, setAll] = useState(false);
@@ -147,29 +154,30 @@ function EventList({ heading, empty, items, actionFor = () => null, onSelect = n
         items.length === 0
             ? h('p', { className: 'text-sm text-muted-foreground' }, empty)
             : h('ul', { className: 'flex flex-col divide-y divide-border/60 text-sm' }, shown.map((item, i) => {
-                const action = onSelect ? actionFor(item) : null;
-                if (action === null) {
+                if (onSelect === null) {
                     return h('li', { key: item.id ?? i, className: 'flex flex-col gap-0.5 py-2 first:pt-0' },
                         eventLine(item, 'div'),
                         item.meta && h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
                     );
                 }
-                // The whole row is the button. It reaches 0.5rem past the text on both sides, so its hover
-                // fits around the text while the text lines up with the other rows (the panel's CSS has no
-                // -mx-2, hence the inline margin).
-                return h('li', { key: item.id ?? i, className: 'flex flex-col py-1 first:pt-0' },
-                    h('button', {
-                        type: 'button', disabled, onClick: () => onSelect(item), 'data-easyhost-rollback': item.id,
-                        style: { marginInline: '-0.5rem' },
-                        className: 'flex flex-col gap-0.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
+                const action = actionFor(item);
+                const row = { 'data-easyhost-row': item.id, style: { marginInline: '-0.5rem' } };
+                return h('li', { key: item.id ?? i, className: 'flex flex-col py-1 first:pt-0' }, action === null
+                    ? h('div', { ...row, tabIndex: -1, className: ROW },
+                        eventLine(item, 'div'),
+                        item.meta && h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
+                    )
+                    // The whole row is the button.
+                    : h('button', {
+                        ...row, type: 'button', disabled, onClick: () => onSelect(item), 'data-easyhost-rollback': item.id,
+                        className: `${ROW} transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50`,
                     },
                         eventLine(item, 'span'),
                         h('span', { className: 'flex items-baseline justify-between gap-3' },
                             h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
                             h('span', { className: 'shrink-0 text-xs font-medium text-muted-foreground' }, action),
                         ),
-                    ),
-                );
+                    ));
             })),
         items.length > SHOWN && h('button', {
             type: 'button', className: 'self-start text-xs font-medium text-muted-foreground hover:text-foreground', onClick: () => setAll(!all),
@@ -347,7 +355,7 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
     const [main, side] = useMemo(() => layOut(sections, easyhostSite.workspaces), [sections, easyhostSite.workspaces]);
     const saved = useMemo(() => formValues(values), [values]);
     const form = useForm(saved);
-    const [ask, dialog] = useConfirm();
+    const [ask, dialog, asking] = useConfirm();
     const storageKey = `sunrice:resource:${resource.key}`;
     const change = (name, value) => form.setData(name, value);
     // A new build goes up on its own, with the saved settings: it never sends what's typed above.
@@ -355,11 +363,14 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
     const input = useRef(null);
     const deployments = easyhostSite.deployments;
     const [rollingBack, setRollingBack] = useState(false);
+    // The deployment whose row gets focus once a roll back is done (see the effect below).
+    const [refocus, setRefocus] = useState(null);
     // One request at a time: a save would cancel an upload or a roll back in progress, and the other way round.
     const busy = form.processing || upload.processing || rollingBack;
 
     function save() {
-        if (busy) return;
+        // Nor while a question is open: Ctrl+S still gets here, and the answer's request would cancel the save.
+        if (busy || asking) return;
         form.put(`${base}/${record.key}`, {
             preserveScroll: true,
             // Saved: the server's values are the new data and baseline, as in Sunrice's editor.
@@ -376,16 +387,32 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
     // The list's Roll back action, for the chosen deployment. Like an upload, it leaves the form's edits alone.
     function rollBack(item) {
         if (busy || !deployments?.url) return;
-        const question = deployments.live
-            ? t('The site will show #:id from :date instead of #:current. You can switch back at any time.', { id: item.id, date: dateTime(item.at), current: deployments.current })
-            : t('#:id becomes the current deployment. The site stays offline until it\'s published.', { id: item.id });
+        // Says nothing about whether the site is published: another tab or an AI agent's deploy may have
+        // changed that since this page loaded.
+        const question = t('#:id from :date becomes the current deployment. If the site is published, visitors see it right away. You can switch back at any time.', { id: item.id, date: dateTime(item.at) });
         ask(question, () => router.post(deployments.url, { deployment: item.id }, {
             preserveScroll: true,
             preserveState: true,
             onStart: () => setRollingBack(true),
-            onFinish: () => setRollingBack(false),
+            onFinish: () => {
+                setRollingBack(false);
+                setRefocus(item.id);
+            },
         }), false, { title: t('Roll back to #:id?', { id: item.id }), confirm: t('Roll back') });
     }
+
+    // The row that asked is redrawn (as the live row) once the roll back is done, so focus would fall back
+    // to the page: it goes to the chosen deployment's row, or the live one when that row is gone. Not when
+    // it is somewhere else already (a field clicked meanwhile).
+    useEffect(() => {
+        if (refocus === null) return;
+        setRefocus(null);
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active !== document.body && !active.closest('[role="alertdialog"]')) return;
+        const card = document.querySelector('[data-easyhost-deployments]');
+        const row = card?.querySelector(`[data-easyhost-row="${refocus}"]`) ?? card?.querySelector(`[data-easyhost-row="${deployments?.current}"]`);
+        row?.focus({ preventScroll: true });
+    }, [refocus]);
 
     function sendZip() {
         if (busy || !upload.data.zip || !checkSize(upload, easyhostSite.maxMb)) return;

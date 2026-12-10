@@ -57,6 +57,9 @@ final class UseEasyHostAdminShell
      * Null keeps the stock editor: another page, a user who may not create or update sites,
      * or ?standard_editor=1.
      *
+     * This runs before the panel's access check, and an error page carries what the panel
+     * shares, so a user who can't use the panel gets nothing (their request ends in a 403).
+     *
      * @return array<string, mixed>|null
      */
     private function editorOptions(Request $request): ?array
@@ -72,7 +75,7 @@ final class UseEasyHostAdminShell
         $panel = app(Panel::class);
         $user = $request->user($panel->getGuard());
         $resource = $panel->getResources()['sites'];
-        if (! $user instanceof User || ! $resource->allows($user, $creating ? 'create' : 'update')) {
+        if (! $user instanceof User || ! $user->can(Panel::ACCESS) || ! $resource->allows($user, $creating ? 'create' : 'update')) {
             return null;
         }
 
@@ -97,7 +100,7 @@ final class UseEasyHostAdminShell
      * Roll back action, offered when it is there (visible, and the user may run it): choosing an
      * older deployment posts it there. Null when the site isn't one of the user's (the page 404s).
      *
-     * @return array{url: string|null, current: int|null, live: bool, items: list<array{id: int, label: string, meta: string, at: string}>}|null
+     * @return array{url: string|null, current: int|null, items: list<array{id: int, label: string, meta: string, at: string}>}|null
      */
     private function deployments(RegisteredResource $resource, User $user, mixed $key): ?array
     {
@@ -112,7 +115,6 @@ final class UseEasyHostAdminShell
         return [
             'url' => $allowed ? route('sunrice.admin.sites.action', ['record' => $site->getKey(), 'action' => 'rollback'], absolute: false) : null,
             'current' => $site->current_deployment_id,
-            'live' => $site->isLive(),
             'items' => array_map(fn (array $deployment): array => [
                 ...$deployment,
                 'at' => $deployment['at']->toIso8601String(),

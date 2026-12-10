@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class Deployment extends Model
 {
@@ -27,6 +28,12 @@ class Deployment extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** "1 file", "12 files". */
+    public function humanFileCount(): string
+    {
+        return $this->file_count.' '.Str::plural('file', $this->file_count);
     }
 
     public function humanSize(): string

@@ -172,7 +172,7 @@ final class AdminPanelProvider extends PanelProvider
                                 'meta' => implode(' · ', array_filter([
                                     $d->site?->subdomain,
                                     "#{$d->id}",
-                                    "{$d->file_count} files",
+                                    $d->humanFileCount(),
                                     $d->humanSize(),
                                     $d->creator?->name,
                                 ])),

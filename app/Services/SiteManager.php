@@ -95,7 +95,7 @@ class SiteManager
             $this->prune($record);
 
             app(ActivityLog::class)->record('deployed', 'sites', $record, $record->name, [
-                'note' => "Deployment #{$deployment->id}: {$deployment->file_count} files ({$deployment->humanSize()})",
+                'note' => "Deployment #{$deployment->id}: {$deployment->humanFileCount()} ({$deployment->humanSize()})",
             ]);
 
             return $deployment;
