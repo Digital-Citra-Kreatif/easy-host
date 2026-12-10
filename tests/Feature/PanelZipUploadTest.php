@@ -439,13 +439,13 @@ class PanelZipUploadTest extends TestCase
 
         $this->assertSame('EasyHost/Sites/Edit', $create['component']);
         $this->assertSame('EasyHost/Sites/Edit', $edit['component']);
-        $this->assertSame('/admin/sites/zip', $create['props']['easyhostZip']['url']);
-        $this->assertSame('/admin/sites/'.$site->id.'/zip', $edit['props']['easyhostZip']['url']);
+        $this->assertSame('/admin/sites/zip', $create['props']['easyhostSite']['url']);
+        $this->assertSame('/admin/sites/'.$site->id.'/zip', $edit['props']['easyhostSite']['url']);
 
         // The sidebar's Workspace select offers only the user's workspaces, on both pages.
         $mine = [['value' => (string) $this->workspace->id, 'label' => 'Design', 'group' => null]];
-        $this->assertSame($mine, $create['props']['easyhostZip']['workspaces']);
-        $this->assertSame($mine, $edit['props']['easyhostZip']['workspaces']);
+        $this->assertSame($mine, $create['props']['easyhostSite']['workspaces']);
+        $this->assertSame($mine, $edit['props']['easyhostSite']['workspaces']);
     }
 
     public function test_the_site_editor_page_gets_the_form_it_lays_out(): void
@@ -454,10 +454,12 @@ class PanelZipUploadTest extends TestCase
         $edit = $this->actingAs($this->member)->get(route('sunrice.admin.sites.edit', $site))->assertOk()->viewData('page');
 
         // public/easy-host/site-zip.js renders these itself: Name and Subdomain in the main column,
-        // Workspace (as a select of the shared workspaces) and Published in the sidebar, then the aside cards.
+        // Workspace (as a select of the shared workspaces) and Published in the sidebar, then the Preview
+        // card and its own Deployments card (SitePageRollbackTest).
         $this->assertSame(['name', 'subdomain', 'workspace', 'published'], array_column($edit['props']['sections'][0]['fields'], 'name'));
         $this->assertSame($this->workspace->id, $edit['props']['values']['workspace']);
-        $this->assertSame(['Preview', 'Deployments'], array_column($edit['props']['aside'], 'title'));
+        $this->assertSame(['Preview'], array_column($edit['props']['aside'], 'title'));
+        $this->assertCount(1, $edit['props']['easyhostSite']['deployments']['items']);
         $this->assertTrue($edit['props']['can']['delete']);
         // Its Delete is the plain confirm; a "delete" row action with questions would need the stock dialog.
         $this->assertNull($edit['props']['deleteAction']);
@@ -474,17 +476,17 @@ class PanelZipUploadTest extends TestCase
 
         foreach ([$create, $edit] as $page) {
             $this->assertSame('EasyHost/Sites/Edit', $page['component']);
-            $this->assertNull($page['props']['easyhostZip']['url']);
-            $this->assertSame([(string) $this->workspace->id], array_column($page['props']['easyhostZip']['workspaces'], 'value'));
+            $this->assertNull($page['props']['easyhostSite']['url']);
+            $this->assertSame([(string) $this->workspace->id], array_column($page['props']['easyhostSite']['workspaces'], 'value'));
         }
 
         // The stock editor stays available as a fallback.
         $standard = $this->get(route('sunrice.admin.sites.edit', ['record' => $site, 'standard_editor' => 1]))->assertOk()->viewData('page');
         $this->assertSame('Resources/Edit', $standard['component']);
-        $this->assertNull($standard['props']['easyhostZip']);
+        $this->assertNull($standard['props']['easyhostSite']);
         $standardCreate = $this->get('/admin/sites/create?standard_editor=1')->assertOk()->viewData('page');
         $this->assertSame('Resources/Edit', $standardCreate['component']);
-        $this->assertNull($standardCreate['props']['easyhostZip']);
+        $this->assertNull($standardCreate['props']['easyhostSite']);
     }
 
     public function test_create_upload_rejects_an_inaccessible_workspace(): void

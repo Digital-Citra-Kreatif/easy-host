@@ -3,6 +3,7 @@
 namespace App\Admin;
 
 use App\Exceptions\SiteException;
+use App\Http\Middleware\UseEasyHostAdminShell;
 use App\Models\Deployment;
 use App\Models\Site;
 use App\Models\User;
@@ -13,6 +14,7 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\BelongsToSelect;
@@ -182,8 +184,6 @@ final class SiteResource extends Resource
     public static function aside(Model $record, Authorizable $user): array
     {
         /** @var Site $record */
-        $deployments = $record->deployments()->with('creator')->limit(10)->get();
-
         $status = Card::make('Preview')
             ->rows([
                 'Address' => $record->url(),
@@ -204,16 +204,32 @@ final class SiteResource extends Resource
             $status->link('Download ZIP', route('sunrice.admin.sites.download', $record));
         }
 
+        // The site page (public/easy-host/site-zip.js) lists them itself: choosing an older one rolls back.
+        if (UseEasyHostAdminShell::drawsSitePage(request())) {
+            return [$status];
+        }
+
         return [
             $status,
             Card::make('Deployments')
                 ->description('Newest first. Use Roll back to show an older one.')
-                ->list('Latest', $deployments->map(fn (Deployment $d) => [
-                    'label' => '#'.$d->id.($d->id === $record->current_deployment_id ? ($record->isLive() ? ' (live)' : ' (current)') : ''),
-                    'meta' => "{$d->file_count} files · {$d->humanSize()} · {$d->source}".($d->creator ? " · {$d->creator->name}" : ''),
-                    'at' => $d->created_at,
-                ]), empty: 'No deployments yet.'),
+                ->list('Latest', self::deploymentList($record), empty: 'No deployments yet.'),
         ];
+    }
+
+    /**
+     * The site's newest deployments, as the Deployments card lists them (here and on the site page).
+     *
+     * @return list<array{id: int, label: string, meta: string, at: Carbon}>
+     */
+    public static function deploymentList(Site $site): array
+    {
+        return $site->deployments()->with('creator')->limit(10)->get()->map(fn (Deployment $d): array => [
+            'id' => $d->id,
+            'label' => '#'.$d->id.($d->id === $site->current_deployment_id ? ($site->isLive() ? ' (live)' : ' (current)') : ''),
+            'meta' => "{$d->file_count} files · {$d->humanSize()} · {$d->source}".($d->creator ? " · {$d->creator->name}" : ''),
+            'at' => Carbon::instance($d->created_at),
+        ])->values()->all();
     }
 
     /**

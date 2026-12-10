@@ -40,7 +40,7 @@ final class AdminPanelProvider extends PanelProvider
             ->bundle(PluginBundle::make('easy-host-site-zip')
                 ->module('/easy-host/site-zip.js?v='.app(AssetVersions::class)->file(public_path('easy-host/site-zip.js')))
                 ->pages('EasyHost/Sites/'))
-            ->share('easyhostZip', fn () => request()->attributes->get('easyhost.zip'))
+            ->share('easyhostSite', fn () => request()->attributes->get(UseEasyHostAdminShell::OPTIONS))
             ->permissions(
                 Permission::make('sites.deploy', 'Deploy static builds to sites', 'Sites')->short('Deploy'),
                 Permission::make('sites.download', 'Download site builds as ZIP', 'Sites')->short('Download'),

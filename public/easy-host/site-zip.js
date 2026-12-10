@@ -1,5 +1,6 @@
 // Easy Host's site form (Create and Edit Site). Name, Subdomain and the ZIP upload sit in the main
 // column; Workspace and Published sit in the sidebar, above the site's Preview and Deployments cards.
+// Choosing an older deployment in the Deployments card rolls back to it, after a confirmation.
 // Sunrice loads this app bundle with its shared React, Inertia, and UI components.
 const runtime = window.Sunrice;
 const { t } = runtime;
@@ -65,15 +66,32 @@ function savedValues(props, fallback) {
     return values !== null && typeof values === 'object' && !Array.isArray(values) ? values : fallback;
 }
 
-/** A confirm dialog like Sunrice's: `const [ask, dialog] = useConfirm()`; a null question runs at once. */
+/**
+ * A confirm dialog like Sunrice's: `const [ask, dialog] = useConfirm()`; a null question runs at once.
+ * `options.title` and `options.confirm` replace "Are you sure?" and "Continue".
+ */
 function useConfirm() {
     const [pending, setPending] = useState(null);
-    const ask = (question, run, destructive = false) => {
+    // What the dialog shows: kept while it closes, so its text doesn't vanish during the animation.
+    const [shown, setShown] = useState(null);
+    // What had focus when the question was asked (the row or button that opened it): focus goes back there.
+    const opener = useRef(null);
+    const ask = (question, run, destructive = false, options = {}) => {
         if (question === null) {
             run();
         } else {
-            setPending({ question, run, destructive });
+            const next = { question, run, destructive, title: options.title ?? null, confirm: options.confirm ?? null };
+            opener.current = document.activeElement;
+            setShown(next);
+            setPending(next);
         }
+    };
+    // Opened from code, the dialog has no trigger for Radix to return focus to: return it to the opener.
+    const returnFocus = (event) => {
+        event.preventDefault();
+        const target = opener.current;
+        opener.current = null;
+        if (target instanceof HTMLElement && target.isConnected) target.focus();
     };
     const accept = () => {
         // A second click while the dialog closes finds nothing pending (as in Sunrice's useConfirm).
@@ -84,14 +102,14 @@ function useConfirm() {
     };
     const dialog = h(Dialog, { open: pending !== null, onOpenChange: (open) => { if (!open) setPending(null); } },
         // Like Sunrice's AlertDialog: announced as an alert, and a click outside doesn't dismiss it.
-        h(DialogContent, { showCloseButton: false, role: 'alertdialog', onInteractOutside: (event) => event.preventDefault() },
+        h(DialogContent, { showCloseButton: false, role: 'alertdialog', onInteractOutside: (event) => event.preventDefault(), onCloseAutoFocus: returnFocus },
             h(DialogHeader, null,
-                h(DialogTitle, null, t('Are you sure?')),
-                h(DialogDescription, null, pending?.question),
+                h(DialogTitle, null, shown?.title ?? t('Are you sure?')),
+                h(DialogDescription, null, shown?.question),
             ),
             h(DialogFooter, null,
                 h(Button, { type: 'button', variant: 'outline', onClick: () => setPending(null) }, t('Cancel')),
-                h(Button, { type: 'button', variant: pending?.destructive ? 'destructive' : 'default', onClick: accept }, t('Continue')),
+                h(Button, { type: 'button', variant: shown?.destructive ? 'destructive' : 'default', onClick: accept }, shown?.confirm ?? t('Continue')),
             ),
         ),
     );
@@ -107,7 +125,20 @@ function dateTime(iso) {
     return iso ? new Date(iso).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 }
 
-function EventList({ heading, empty, items }) {
+/** One list item's first line: what, and when. */
+function eventLine(item, tag) {
+    return h(tag, { className: 'flex items-baseline justify-between gap-3' },
+        h('span', { className: 'font-medium' }, item.label),
+        item.at && h('time', { dateTime: item.at, className: 'shrink-0 text-xs text-muted-foreground tabular-nums' }, dateTime(item.at)),
+    );
+}
+
+/**
+ * A list of events, drawn like Sunrice's: what and when on one line, its details under it; the first
+ * few, then "Show more". An item `actionFor` names an action for (e.g. "Roll back") is a button that
+ * calls `onSelect` with it, with the action's name at the end of its details line.
+ */
+function EventList({ heading, empty, items, actionFor = () => null, onSelect = null, disabled = false }) {
     const [all, setAll] = useState(false);
     const shown = all ? items : items.slice(0, SHOWN);
 
@@ -115,13 +146,31 @@ function EventList({ heading, empty, items }) {
         h('h3', { className: 'text-xs font-medium tracking-wide text-muted-foreground uppercase' }, heading),
         items.length === 0
             ? h('p', { className: 'text-sm text-muted-foreground' }, empty)
-            : h('ul', { className: 'flex flex-col divide-y divide-border/60 text-sm' }, shown.map((item, i) => h('li', { key: i, className: 'flex flex-col gap-0.5 py-2 first:pt-0' },
-                h('div', { className: 'flex items-baseline justify-between gap-3' },
-                    h('span', { className: 'font-medium' }, item.label),
-                    item.at && h('time', { dateTime: item.at, className: 'shrink-0 text-xs text-muted-foreground tabular-nums' }, dateTime(item.at)),
-                ),
-                item.meta && h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
-            ))),
+            : h('ul', { className: 'flex flex-col divide-y divide-border/60 text-sm' }, shown.map((item, i) => {
+                const action = onSelect ? actionFor(item) : null;
+                if (action === null) {
+                    return h('li', { key: item.id ?? i, className: 'flex flex-col gap-0.5 py-2 first:pt-0' },
+                        eventLine(item, 'div'),
+                        item.meta && h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
+                    );
+                }
+                // The whole row is the button. It reaches 0.5rem past the text on both sides, so its hover
+                // fits around the text while the text lines up with the other rows (the panel's CSS has no
+                // -mx-2, hence the inline margin).
+                return h('li', { key: item.id ?? i, className: 'flex flex-col py-1 first:pt-0' },
+                    h('button', {
+                        type: 'button', disabled, onClick: () => onSelect(item), 'data-easyhost-rollback': item.id,
+                        style: { marginInline: '-0.5rem' },
+                        className: 'flex flex-col gap-0.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
+                    },
+                        eventLine(item, 'span'),
+                        h('span', { className: 'flex items-baseline justify-between gap-3' },
+                            h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
+                            h('span', { className: 'shrink-0 text-xs font-medium text-muted-foreground' }, action),
+                        ),
+                    ),
+                );
+            })),
         items.length > SHOWN && h('button', {
             type: 'button', className: 'self-start text-xs font-medium text-muted-foreground hover:text-foreground', onClick: () => setAll(!all),
         }, all ? t('Show fewer') : t('Show :count more', { count: items.length - SHOWN })),
@@ -173,6 +222,29 @@ function InfoCards({ cards }) {
     )));
 }
 
+/**
+ * The site's deployments (UseEasyHostAdminShell), newest first. When the user may roll back, choosing
+ * an older one asks `onRollBack` to roll back to it.
+ */
+function DeploymentsCard({ deployments, busy, onRollBack }) {
+    const older = (item) => deployments.url !== null && item.id !== deployments.current ? t('Roll back') : null;
+
+    return h(Card, { 'data-easyhost-deployments': '' },
+        h(CardHeader, null,
+            h(CardTitle, null, t('Deployments')),
+            h(CardDescription, null, deployments.items.some((item) => older(item) !== null)
+                ? t('Newest first. Choose an older one to roll back to it.')
+                : t('Newest first.')),
+        ),
+        h(CardContent, { className: 'flex flex-col gap-4' },
+            h(EventList, {
+                heading: t('Latest'), empty: t('No deployments yet.'), items: deployments.items,
+                actionFor: older, onSelect: onRollBack, disabled: busy,
+            }),
+        ),
+    );
+}
+
 function ZipField({ form, input, maxMb, optional = false }) {
     const id = 'easyhost-site-zip';
     const help = `${id}-help`;
@@ -219,14 +291,14 @@ function UploadCard({ title, storageKey, hasErrors, children }) {
         h(CollapsibleCard, { title, titleClassName: 'text-base', storageKey: `${storageKey}:${title}`, hasErrors }, children));
 }
 
-function CreateSite({ resource, sections, values, easyhostZip }) {
+function CreateSite({ resource, sections, values, easyhostSite }) {
     const list = runtime.adminUrl(resource.path);
     const title = t('New :resource', { resource: resource.singularLabel.toLowerCase() });
     useBreadcrumbs([{ label: resource.label, href: list }, { label: title }]);
     const form = useForm({ ...formValues(values), zip: null });
     const input = useRef(null);
     const customSubdomain = useRef(false);
-    const [main, side] = useMemo(() => layOut(sections, easyhostZip.workspaces), [sections, easyhostZip.workspaces]);
+    const [main, side] = useMemo(() => layOut(sections, easyhostSite.workspaces), [sections, easyhostSite.workspaces]);
     const storageKey = `sunrice:resource:${resource.key}`;
 
     function change(name, value) {
@@ -241,8 +313,8 @@ function CreateSite({ resource, sections, values, easyhostZip }) {
     }
 
     function save() {
-        if (!form.processing && checkSize(form, easyhostZip.maxMb)) {
-            form.post(form.data.zip && easyhostZip.url ? easyhostZip.url : list, { onSuccess: () => form.setDefaults() });
+        if (!form.processing && checkSize(form, easyhostSite.maxMb)) {
+            form.post(form.data.zip && easyhostSite.url ? easyhostSite.url : list, { onSuccess: () => form.setDefaults() });
         }
     }
     useUnsavedChanges(form.isDirty, save);
@@ -259,8 +331,8 @@ function CreateSite({ resource, sections, values, easyhostZip }) {
                     form.processing && spinnerIcon(), t('Create :resource', { resource: resource.singularLabel.toLowerCase() })),
             }),
             h(FormSections, { sections: main, data: form.data, errors: form.errors, onChange: change, storageKey }),
-            easyhostZip.url && h(UploadCard, { title: t('Upload a build'), storageKey, hasErrors: Boolean(form.errors.zip) },
-                h(ZipField, { form, input, maxMb: easyhostZip.maxMb, optional: true })),
+            easyhostSite.url && h(UploadCard, { title: t('Upload a build'), storageKey, hasErrors: Boolean(form.errors.zip) },
+                h(ZipField, { form, input, maxMb: easyhostSite.maxMb, optional: true })),
         ),
         h('div', { className: SIDEBAR, 'data-easyhost-sidebar': '' },
             side.length > 0 && h(FormSections, { sections: side, data: form.data, errors: form.errors, onChange: change, storageKey }),
@@ -268,11 +340,11 @@ function CreateSite({ resource, sections, values, easyhostZip }) {
     );
 }
 
-function EditSite({ resource, record, sections, values, can, aside = [], easyhostZip }) {
+function EditSite({ resource, record, sections, values, can, aside = [], easyhostSite }) {
     const base = runtime.adminUrl(resource.path);
     const title = record.title;
     useBreadcrumbs([{ label: resource.label, href: base }, { label: title }]);
-    const [main, side] = useMemo(() => layOut(sections, easyhostZip.workspaces), [sections, easyhostZip.workspaces]);
+    const [main, side] = useMemo(() => layOut(sections, easyhostSite.workspaces), [sections, easyhostSite.workspaces]);
     const saved = useMemo(() => formValues(values), [values]);
     const form = useForm(saved);
     const [ask, dialog] = useConfirm();
@@ -281,8 +353,10 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
     // A new build goes up on its own, with the saved settings: it never sends what's typed above.
     const upload = useForm({ zip: null });
     const input = useRef(null);
-    // One request at a time: a save would cancel an upload in progress, and the other way round.
-    const busy = form.processing || upload.processing;
+    const deployments = easyhostSite.deployments;
+    const [rollingBack, setRollingBack] = useState(false);
+    // One request at a time: a save would cancel an upload or a roll back in progress, and the other way round.
+    const busy = form.processing || upload.processing || rollingBack;
 
     function save() {
         if (busy) return;
@@ -299,9 +373,23 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
     useUnsavedChanges(form.isDirty, save);
     const remove = () => ask(t('Delete :title? This can\'t be undone.', { title }), () => router.delete(`${base}/${record.key}`), true);
 
+    // The list's Roll back action, for the chosen deployment. Like an upload, it leaves the form's edits alone.
+    function rollBack(item) {
+        if (busy || !deployments?.url) return;
+        const question = deployments.live
+            ? t('The site will show #:id from :date instead of #:current. You can switch back at any time.', { id: item.id, date: dateTime(item.at), current: deployments.current })
+            : t('#:id becomes the current deployment. The site stays offline until it\'s published.', { id: item.id });
+        ask(question, () => router.post(deployments.url, { deployment: item.id }, {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => setRollingBack(true),
+            onFinish: () => setRollingBack(false),
+        }), false, { title: t('Roll back to #:id?', { id: item.id }), confirm: t('Roll back') });
+    }
+
     function sendZip() {
-        if (busy || !upload.data.zip || !checkSize(upload, easyhostZip.maxMb)) return;
-        upload.post(easyhostZip.url, {
+        if (busy || !upload.data.zip || !checkSize(upload, easyhostSite.maxMb)) return;
+        upload.post(easyhostSite.url, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => {
@@ -329,9 +417,9 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
                 ),
             }),
             h(FormSections, { sections: main, data: form.data, saved, errors: form.errors, onChange: change, storageKey }),
-            easyhostZip.url && h(UploadCard, { title: t('Upload a new build'), storageKey, hasErrors: Boolean(upload.errors.zip) },
+            easyhostSite.url && h(UploadCard, { title: t('Upload a new build'), storageKey, hasErrors: Boolean(upload.errors.zip) },
                 h('div', { className: 'grid gap-4' },
-                    h(ZipField, { form: upload, input, maxMb: easyhostZip.maxMb }),
+                    h(ZipField, { form: upload, input, maxMb: easyhostSite.maxMb }),
                     h('p', { className: 'text-sm text-muted-foreground' }, t('Uploading uses the saved site settings. Unsaved edits are not included.')),
                     h('div', { className: 'flex justify-start' },
                         h(Button, { type: 'button', onClick: sendZip, disabled: busy || !upload.data.zip },
@@ -343,6 +431,7 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
         h('div', { className: SIDEBAR, 'data-easyhost-sidebar': '' },
             side.length > 0 && h(FormSections, { sections: side, data: form.data, saved, errors: form.errors, onChange: change, storageKey }),
             h(InfoCards, { cards: aside }),
+            deployments && h(DeploymentsCard, { deployments, busy, onRollBack: rollBack }),
         ),
     );
 }
