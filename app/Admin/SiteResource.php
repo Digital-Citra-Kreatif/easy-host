@@ -62,6 +62,11 @@ final class SiteResource extends Resource
         return $site;
     }
 
+    /**
+     * Laid out by public/easy-host/site-zip.js: Name and Subdomain in the main column, Workspace and
+     * Published in the sidebar (its SIDEBAR_FIELDS). It shows `workspace` as a select of the user's
+     * workspaces; another relation field would need Sunrice's stock editor (?standard_editor=1).
+     */
     public static function form(Form $form): Form
     {
         return $form->schema([

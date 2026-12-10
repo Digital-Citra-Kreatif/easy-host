@@ -39,7 +39,6 @@ final class AdminPanelProvider extends PanelProvider
             ->resources(SiteResource::class, WorkspaceResource::class)
             ->bundle(PluginBundle::make('easy-host-site-zip')
                 ->module('/easy-host/site-zip.js?v='.app(AssetVersions::class)->file(public_path('easy-host/site-zip.js')))
-                ->style('/easy-host/site-zip.css?v='.app(AssetVersions::class)->file(public_path('easy-host/site-zip.css')))
                 ->pages('EasyHost/Sites/'))
             ->share('easyhostZip', fn () => request()->attributes->get('easyhost.zip'))
             ->permissions(

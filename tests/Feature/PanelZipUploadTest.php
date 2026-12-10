@@ -14,7 +14,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\URL;
 use Sunrice\Admin\Actions\Permissions\SeedRoles;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Tests\TestCase;
@@ -434,6 +433,7 @@ class PanelZipUploadTest extends TestCase
     public function test_create_and_edit_forms_expose_uploads_to_deployers(): void
     {
         [$site] = $this->existingSite();
+        Workspace::create(['name' => 'Restricted', 'slug' => 'restricted']);
         $create = $this->actingAs($this->member)->get('/admin/sites/create')->assertOk()->viewData('page');
         $edit = $this->get(route('sunrice.admin.sites.edit', $site))->assertOk()->viewData('page');
 
@@ -441,20 +441,50 @@ class PanelZipUploadTest extends TestCase
         $this->assertSame('EasyHost/Sites/Edit', $edit['component']);
         $this->assertSame('/admin/sites/zip', $create['props']['easyhostZip']['url']);
         $this->assertSame('/admin/sites/'.$site->id.'/zip', $edit['props']['easyhostZip']['url']);
+
+        // The sidebar's Workspace select offers only the user's workspaces, on both pages.
+        $mine = [['value' => (string) $this->workspace->id, 'label' => 'Design', 'group' => null]];
+        $this->assertSame($mine, $create['props']['easyhostZip']['workspaces']);
+        $this->assertSame($mine, $edit['props']['easyhostZip']['workspaces']);
     }
 
-    public function test_edit_loads_the_shared_editor_from_the_panels_asset_origin(): void
+    public function test_the_site_editor_page_gets_the_form_it_lays_out(): void
     {
         [$site] = $this->existingSite();
-        URL::useAssetOrigin('https://assets.example.test');
+        $edit = $this->actingAs($this->member)->get(route('sunrice.admin.sites.edit', $site))->assertOk()->viewData('page');
 
-        $edit = $this->actingAs($this->member)->get(route('sunrice.admin.sites.edit', $site));
+        // public/easy-host/site-zip.js renders these itself: Name and Subdomain in the main column,
+        // Workspace (as a select of the shared workspaces) and Published in the sidebar, then the aside cards.
+        $this->assertSame(['name', 'subdomain', 'workspace', 'published'], array_column($edit['props']['sections'][0]['fields'], 'name'));
+        $this->assertSame($this->workspace->id, $edit['props']['values']['workspace']);
+        $this->assertSame(['Preview', 'Deployments'], array_column($edit['props']['aside'], 'title'));
+        $this->assertTrue($edit['props']['can']['delete']);
+        // Its Delete is the plain confirm; a "delete" row action with questions would need the stock dialog.
+        $this->assertNull($edit['props']['deleteAction']);
+    }
 
-        $edit->assertOk()->assertSee('https://assets.example.test/vendor/sunrice-admin/assets/app-', false);
-        $this->assertStringStartsWith('https://assets.example.test/vendor/sunrice-admin/assets/Edit-', $edit->viewData('page')['props']['easyhostZip']['editorUrl']);
+    public function test_site_editors_without_deploy_permission_get_the_same_editor_without_uploads(): void
+    {
+        [$site] = $this->existingSite();
+        $editor = User::factory()->create()->givePermissionTo(['sunrice.access', 'sites.view', 'sites.create', 'sites.update']);
+        $this->workspace->users()->attach($editor, ['role' => 'member']);
 
-        $standardEditor = $edit->viewData('page')['props']['easyhostZip']['standardEditorUrl'];
-        $this->assertSame('Resources/Edit', $this->get($standardEditor)->assertOk()->viewData('page')['component']);
+        $create = $this->actingAs($editor)->get('/admin/sites/create')->assertOk()->viewData('page');
+        $edit = $this->get(route('sunrice.admin.sites.edit', $site))->assertOk()->viewData('page');
+
+        foreach ([$create, $edit] as $page) {
+            $this->assertSame('EasyHost/Sites/Edit', $page['component']);
+            $this->assertNull($page['props']['easyhostZip']['url']);
+            $this->assertSame([(string) $this->workspace->id], array_column($page['props']['easyhostZip']['workspaces'], 'value'));
+        }
+
+        // The stock editor stays available as a fallback.
+        $standard = $this->get(route('sunrice.admin.sites.edit', ['record' => $site, 'standard_editor' => 1]))->assertOk()->viewData('page');
+        $this->assertSame('Resources/Edit', $standard['component']);
+        $this->assertNull($standard['props']['easyhostZip']);
+        $standardCreate = $this->get('/admin/sites/create?standard_editor=1')->assertOk()->viewData('page');
+        $this->assertSame('Resources/Edit', $standardCreate['component']);
+        $this->assertNull($standardCreate['props']['easyhostZip']);
     }
 
     public function test_create_upload_rejects_an_inaccessible_workspace(): void
