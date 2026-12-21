@@ -66,6 +66,37 @@ class WorkspaceScopingAndMcpTest extends TestCase
         return $bytes;
     }
 
+    public function test_sites_list_domains_and_author_filters_respect_workspace_access(): void
+    {
+        $member = User::factory()->create();
+        $member->assignRole('member');
+        $other = User::factory()->create();
+        $hidden = User::factory()->create();
+        $manager = app(SiteManager::class);
+        foreach (['alpha', 'beta', 'private'] as $slug) {
+            $spaces[$slug] = Workspace::create(['name' => $slug, 'slug' => $slug]);
+            if ($slug !== 'private') {
+                $spaces[$slug]->users()->attach($member->id, ['role' => 'member']);
+            }
+        }
+        $manager->create($spaces['alpha'], 'Main', 'main-site', $member);
+        $manager->create($spaces['beta'], 'Beta', 'beta-site', $member);
+        $manager->create($spaces['alpha'], 'Other', 'other-site', $other);
+        $manager->create($spaces['private'], 'Hidden', 'hidden-site', $hidden);
+        $this->actingAs($member);
+        $props = $this->get('/admin/sites')->assertOk()->viewData('page')['props'];
+        $filters = collect($props['filters'])->keyBy('name');
+        $this->assertSame('Author', $filters['created_by']['label']);
+        $this->assertEqualsCanonicalizing([$member->name, $other->name], array_column($filters['created_by']['options'], 'label'));
+        $this->assertEqualsCanonicalizing(['alpha', 'beta'], array_column($filters['workspace_id']['options'], 'label'));
+        $this->assertCount(3, $props['rows']['data']);
+        $query = http_build_query(['filters' => ['created_by' => [$member->id], 'workspace_id' => [$spaces['alpha']->id]]]);
+        $rows = $this->get('/admin/sites?'.$query)->assertOk()->viewData('page')['props']['rows']['data'];
+        $this->assertCount(1, $rows);
+        $this->assertSame('main-site.demo-ku.com', $rows[0]['cells']['subdomain']);
+        $this->assertSame($member->name, $rows[0]['cells']['creator.name']);
+    }
+
     public function test_workspace_scoping_isolates_members_and_allows_super_admin(): void
     {
         $wsA = Workspace::create(['name' => 'Alpha', 'slug' => 'alpha']);
