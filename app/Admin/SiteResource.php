@@ -49,7 +49,7 @@ final class SiteResource extends Resource
     /** Only sites in the user's workspaces (super admins: all). */
     public static function query(): Builder
     {
-        $query = parent::query()->with(['workspace', 'currentDeployment']);
+        $query = parent::query()->with(['workspace', 'currentDeployment', 'creator:id,name']);
         $ids = self::user()?->workspaceIds();
 
         return $ids === null ? $query : $query->whereIn('workspace_id', $ids);
@@ -98,14 +98,20 @@ final class SiteResource extends Resource
         return $table
             ->columns([
                 Column::make('name')->searchable()->sortable(),
-                Column::make('subdomain')->searchable()->sortable(),
+                Column::make('subdomain')->label('Domain')->searchable()->sortable()
+                    ->format(fn (string $slug) => $slug.'.'.config('easyhost.preview_domain')),
+                Column::make('creator.name')->label('Author'),
                 Column::make('workspace.name')->label('Workspace'),
                 Column::make('status')->state(fn (Site $site) => ucfirst($site->status()))->badge(),
                 Column::make('updated_at')->label('Updated')->date('j M Y H:i')->sortable(),
             ])
             ->filters([
                 Filter::make('workspace_id')->label('Workspace')
-                    ->options(fn () => self::scopeWorkspaces(Workspace::query())->orderBy('name')->pluck('name', 'id')->mapWithKeys(fn ($n, $id) => [(string) $id => $n])->all()),
+                    ->options(fn () => self::workspaceOptions()),
+                Filter::make('created_by')->label('Author')
+                    ->options(fn () => User::query()
+                        ->whereIn('id', self::query()->select('created_by'))
+                        ->orderBy('name')->pluck('name', 'id')->all()),
                 Filter::make('published')->label('Published')->boolean(),
             ])
             ->defaultSort('-updated_at')
