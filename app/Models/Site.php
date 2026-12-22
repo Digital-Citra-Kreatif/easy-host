@@ -15,7 +15,7 @@ class Site extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $fillable = ['workspace_id', 'name', 'subdomain', 'published', 'current_deployment_id', 'created_by'];
+    protected $fillable = ['workspace_id', 'name', 'subdomain', 'published', 'current_deployment_id', 'created_by', 'description', 'visual_style'];
 
     protected function casts(): array
     {

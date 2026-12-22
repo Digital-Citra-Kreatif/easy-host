@@ -42,11 +42,11 @@ class SiteManager
     }
 
     /** Unpack a zip as the site's new current deployment. MCP publishes it; dashboard uploads keep the site's setting. */
-    public function deploy(Site $site, string $zipPath, ?User $user, string $source = 'mcp', ?string $note = null, bool $publish = true): Deployment
+    public function deploy(Site $site, string $zipPath, ?User $user, string $source = 'mcp', ?string $note = null, bool $publish = true, ?array $context = null): Deployment
     {
         $build = $this->stage($zipPath);
         try {
-            return $this->install($site, $build, $user, $source, $note, $publish);
+            return $this->install($site, $build, $user, $source, $note, $publish, context: $context);
         } finally {
             $this->discard($build);
         }
@@ -77,9 +77,9 @@ class SiteManager
      *
      * @param  (Closure(Site): void)|null  $check
      */
-    public function install(Site $site, StagedBuild $build, ?User $user, string $source = 'mcp', ?string $note = null, bool $publish = true, ?Closure $check = null): Deployment
+    public function install(Site $site, StagedBuild $build, ?User $user, string $source = 'mcp', ?string $note = null, bool $publish = true, ?Closure $check = null, ?array $context = null): Deployment
     {
-        $deployment = DB::transaction(function () use ($site, $build, $user, $source, $note, $publish, $check): Deployment {
+        $deployment = DB::transaction(function () use ($site, $build, $user, $source, $note, $publish, $check, $context): Deployment {
             $record = Site::query()->lockForUpdate()->findOrFail($site->id);
             if ($check !== null) {
                 $check($record);
@@ -91,7 +91,11 @@ class SiteManager
                 ...$build->stats,
             ]);
             $this->storage->install($build->path, $record->subdomain, $deployment->id);
-            $record->update(['current_deployment_id' => $deployment->id, ...($publish ? ['published' => true] : [])]);
+            $record->update([
+                'current_deployment_id' => $deployment->id,
+                ...($publish ? ['published' => true] : []),
+                ...($context === null ? [] : ['description' => $context['description'], 'visual_style' => $context['visual_style']]),
+            ]);
             $this->prune($record);
 
             app(ActivityLog::class)->record('deployed', 'sites', $record, $record->name, [
@@ -139,6 +143,7 @@ class SiteManager
     {
         return DB::transaction(function () use ($site, $name, $subdomain, $workspace, $user) {
             $copy = $this->create($workspace ?? $site->workspace, $name, $subdomain, $user);
+            $copy->update($site->only('description', 'visual_style'));
 
             if ($site->current_deployment_id !== null) {
                 $deployment = Deployment::create([

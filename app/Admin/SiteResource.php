@@ -22,6 +22,7 @@ use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Resources\Forms\NumberInput;
 use Sunrice\Admin\Resources\Forms\Section;
 use Sunrice\Admin\Resources\Forms\Select;
+use Sunrice\Admin\Resources\Forms\Textarea;
 use Sunrice\Admin\Resources\Forms\TextInput;
 use Sunrice\Admin\Resources\Forms\Toggle;
 use Sunrice\Admin\Resources\Resource;
@@ -82,6 +83,10 @@ final class SiteResource extends Resource
                     ->rules(['regex:'.Subdomains::PATTERN, Rule::notIn(config('easyhost.reserved_subdomains', []))])
                     ->help('The preview address: subdomain.'.config('easyhost.preview_domain'))
                     ->warnWhenChanged('The old address :old stops working; the site moves to :new.'),
+                Textarea::make('description')->label('About this site')->rows(3)->maxLength(600)
+                    ->help('What the site offers, who it is for and the main action visitors should take.'),
+                Textarea::make('visual_style')->label('Visual style')->rows(3)->maxLength(600)
+                    ->help('Describe the colors, typography, layout, imagery and motion. Shared with your workspace and AI agents.'),
                 BelongsToSelect::make('workspace')
                     ->title('name')
                     ->required()

@@ -51,13 +51,16 @@ class PanelZipUploadTest extends TestCase
     public function test_create_with_a_zip_records_and_publishes_the_first_deployment(): void
     {
         $response = $this->actingAs($this->member)->post('/admin/sites/zip', [
-            ...$this->siteInput(), 'zip' => $this->archive(['dist/index.html' => '<h1>First build</h1>']),
+            ...$this->siteInput(), 'description' => 'Bakery menu', 'visual_style' => 'Peach and cream',
+            'zip' => $this->archive(['dist/index.html' => '<h1>First build</h1>']),
         ]);
 
         $response->assertRedirect();
         $site = Site::where('subdomain', 'browser-demo')->firstOrFail();
         $response->assertRedirect(route('sunrice.admin.sites.edit', $site));
         $this->assertSame($this->member->id, $site->created_by);
+        $this->assertSame('Bakery menu', $site->description);
+        $this->assertSame('Peach and cream', $site->visual_style);
         $this->assertTrue($site->isLive());
         $this->assertSame('dashboard', $site->currentDeployment->source);
         $this->assertSame($this->member->id, $site->currentDeployment->created_by);
@@ -456,7 +459,7 @@ class PanelZipUploadTest extends TestCase
         // public/easy-host/site-zip.js renders these itself: Name and Subdomain in the main column,
         // Workspace (as a select of the shared workspaces) and Published in the sidebar, then the Preview
         // card and its own Deployments card (SitePageRollbackTest).
-        $this->assertSame(['name', 'subdomain', 'workspace', 'published'], array_column($edit['props']['sections'][0]['fields'], 'name'));
+        $this->assertSame(['name', 'subdomain', 'description', 'visual_style', 'workspace', 'published'], array_column($edit['props']['sections'][0]['fields'], 'name'));
         $this->assertSame($this->workspace->id, $edit['props']['values']['workspace']);
         $this->assertSame(['Preview'], array_column($edit['props']['aside'], 'title'));
         $this->assertCount(1, $edit['props']['easyhostSite']['deployments']['items']);
