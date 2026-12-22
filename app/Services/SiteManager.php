@@ -84,7 +84,13 @@ class SiteManager
             if ($check !== null) {
                 $check($record);
             }
+            $base = $record->currentDeployment;
+            $snapshot = DeploymentSnapshot::capture(
+                $build->path, $context ?? $record->only('description', 'visual_style'), $base,
+                $base ? $this->storage->locateDeployment($record->subdomain, $base->id) : null, $note,
+            );
             $deployment = $record->deployments()->create([
+                ...$snapshot,
                 'source' => $source,
                 'note' => $note,
                 'created_by' => $user?->id,
@@ -130,10 +136,14 @@ class SiteManager
         DB::transaction(function () use ($site, $deployment): void {
             $record = Site::query()->lockForUpdate()->findOrFail($site->id);
             $stored = $this->storage->locateDeployment($record->subdomain, $deployment->id) !== null;
-            if (! $stored || ! $record->deployments()->whereKey($deployment->id)->exists()) {
+            $target = $record->deployments()->find($deployment->id);
+            if (! $stored || ! $target) {
                 throw new SiteException('The files of that deployment are no longer kept.');
             }
-            $record->update(['current_deployment_id' => $deployment->id]);
+            $record->update([
+                'current_deployment_id' => $target->id,
+                ...($target->changes !== null ? $target->only('description', 'visual_style') : []),
+            ]);
         });
         $site->refresh();
     }
@@ -148,6 +158,9 @@ class SiteManager
             if ($site->current_deployment_id !== null) {
                 $deployment = Deployment::create([
                     'site_id' => $copy->id,
+                    ...$copy->only('description', 'visual_style'),
+                    'changes' => ['kind' => 'clone', 'base_id' => null],
+                    'changelog' => 'Initial build cloned from an existing site.',
                     'file_count' => $site->currentDeployment->file_count,
                     'size_bytes' => $site->currentDeployment->size_bytes,
                     'source' => 'clone',

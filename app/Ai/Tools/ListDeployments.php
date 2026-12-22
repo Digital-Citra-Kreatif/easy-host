@@ -16,7 +16,7 @@ use Sunrice\Admin\Ai\Tool;
 use Sunrice\Admin\Panel;
 
 #[IsReadOnly]
-#[Description('List deployments of a site, newest first, including the site description, visual_style and current live deployment.')]
+#[Description('List deployments of a site, newest first, with description, visual_style, changelog and file changes per version. Compare these snapshots without downloading any ZIP.')]
 final class ListDeployments extends Tool
 {
     protected string $name = 'list_deployments';
@@ -71,6 +71,7 @@ final class ListDeployments extends Tool
                 'size' => $d->humanSize(),
                 'source' => $d->source,
                 'note' => $d->note,
+                ...$d->only('description', 'visual_style', 'changelog', 'changes'),
                 'created_by' => $d->creator?->name,
                 'created_at' => $d->created_at?->toIso8601String(),
             ])->all(),

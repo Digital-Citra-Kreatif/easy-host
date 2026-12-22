@@ -100,7 +100,7 @@ final class UseEasyHostAdminShell
      * Roll back action, offered when it is there (visible, and the user may run it): choosing an
      * older deployment posts it there. Null when the site isn't one of the user's (the page 404s).
      *
-     * @return array{url: string|null, current: int|null, items: list<array{id: int, label: string, meta: string, at: string}>}|null
+     * @return array{url: string|null, current: int|null, items: list<array{id: int, label: string, meta: string, at: string, description: ?string, visual_style: ?string, changelog: ?string}>}|null
      */
     private function deployments(RegisteredResource $resource, User $user, mixed $key): ?array
     {

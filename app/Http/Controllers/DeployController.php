@@ -65,7 +65,7 @@ class DeployController extends Controller
                 'site_id' => $site->id,
                 'subdomain' => $site->subdomain,
                 'deployment_id' => $deployment->id,
-                ...$site->only('description', 'visual_style'),
+                ...$deployment->only('description', 'visual_style', 'changelog', 'changes'),
                 'file_count' => $deployment->file_count,
                 'size_bytes' => $deployment->size_bytes,
                 'size' => $deployment->humanSize(),

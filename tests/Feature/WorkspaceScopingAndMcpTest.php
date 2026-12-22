@@ -217,12 +217,22 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $this->call('POST', $pending['upload_url'], [], [], [], $headers, $zipBytes)->assertCreated();
         $this->assertDatabaseHas('sites', ['subdomain' => 'client-demo', ...$next]);
 
+        $history = $this->mcpJson(PanelServer::actingAs($designer)->tool(ListDeployments::class, ['site' => 'client-demo']))['deployments'];
+        $this->assertSame($context['visual_style'], $history[1]['visual_style']);
+        $this->assertSame($next['description'], $history[0]['description']);
+        $this->assertStringContainsString('No file changes', $history[0]['changelog']);
+        $this->assertSame($history[1]['id'], $history[0]['changes']['base_id']);
+        $old = $this->mcpJson(PanelServer::actingAs($designer)->tool(DownloadSite::class, ['site' => 'client-demo', 'deployment' => $history[1]['id']]));
+        $this->assertSame($context['description'], $old['description']);
+        $this->assertSame($history[1]['changelog'], $old['changelog']);
+
         $downloader = User::factory()->create()->givePermissionTo(['sunrice.access', 'sites.download']);
         $ws->users()->attach($downloader->id, ['role' => 'member']);
         $downloadOnly = $this->mcpJson(PanelServer::actingAs($downloader)->tool(DownloadSite::class, ['site' => 'client-demo']));
         $this->assertNotEmpty($downloadOnly['download_url']);
         $this->assertArrayNotHasKey('description', $downloadOnly);
         $this->assertArrayNotHasKey('visual_style', $downloadOnly);
+        $this->assertArrayNotHasKey('changelog', $downloadOnly);
         $this->actingAs($designer);
 
         // Unsigned URL is rejected
@@ -238,6 +248,39 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $this->assertSame(200, $robots->getStatusCode());
         $this->assertSame("User-agent: *\nDisallow: /\n", $robots->getContent());
         $this->assertSame('noindex, nofollow, noarchive', $robots->headers->get('X-Robots-Tag'));
+    }
+
+    public function test_version_context_is_immutable_and_compares_against_the_rolled_back_build(): void
+    {
+        $ws = Workspace::create(['name' => 'Studio', 'slug' => 'studio']);
+        $manager = app(SiteManager::class);
+        $site = $manager->create($ws, 'Demo', 'my-demo', null);
+        $site->update(['description' => 'Studio', 'visual_style' => 'Gray']);
+        $deploy = function ($files) use ($manager, $site) {
+            $path = $this->sitesRoot.'/test.zip';
+            File::ensureDirectoryExists($this->sitesRoot);
+            file_put_contents($path, $this->makeZipBytes($files));
+
+            return $manager->deploy($site, $path, null, 'dashboard');
+        };
+        $first = $deploy(['index.html' => 'one', 'old.css' => 'x']);
+        $site->update(['visual_style' => 'Blue']);
+        $second = $deploy(['index.html' => 'two', 'new.js' => 'x']);
+        $this->assertSame('Gray', $first->fresh()->visual_style);
+        $this->assertSame('Blue', $second->visual_style);
+        $this->assertSame(1, $second->changes['groups']['HTML']);
+        $this->assertStringContainsString('Visual style updated', $second->changelog);
+        foreach (['added', 'modified', 'removed'] as $key) {
+            $this->assertSame(1, $second->changes[$key]);
+        }
+        $manager->rollback($site, $first);
+        $this->assertSame('Gray', $site->visual_style);
+        $third = $deploy(['index.html' => 'one', 'old.css' => 'x']);
+        $this->assertSame($first->id, $third->changes['base_id']);
+        $this->assertSame(0, $third->changes['modified']);
+        $copy = $manager->clone($site, 'Cloned', 'cloned', $ws, null);
+        $this->assertSame('Gray', $copy->currentDeployment->visual_style);
+        $this->assertSame('clone', $copy->currentDeployment->changes['kind']);
     }
 
     public function test_easyhost_guide_returns_scoped_context_and_supports_topic_filter(): void

@@ -62,19 +62,21 @@ final class DownloadSite extends Tool
             return Response::error("Site \"{$site->subdomain}\" has nothing deployed yet.");
         }
 
+        $deployment ??= $site->currentDeployment;
+        if (! $deployment) {
+            return Response::error('Deployment no longer available.');
+        }
+
         $ttl = max(1, (int) config('easyhost.link_ttl_minutes', 15));
-        $params = array_filter([
-            'site' => $site->id,
-            'deployment' => $deployment?->id,
-        ]);
+        $params = ['site' => $site->id, 'deployment' => $deployment->id];
 
         $url = URL::temporarySignedRoute('easyhost.sites.signed-download', now()->addMinutes($ttl), $params);
         $filename = app(SiteManager::class)->downloadName($site, $deployment);
 
         return $this->json([
             'site' => $site->subdomain,
-            ...($this->can('sites.view') ? $site->only('description', 'visual_style') : []),
-            'deployment_id' => $deployment?->id ?? $site->current_deployment_id,
+            ...($this->can('sites.view') ? $deployment->only('description', 'visual_style', 'changelog', 'changes') : []),
+            'deployment_id' => $deployment->id,
             'filename' => $filename,
             'download_url' => $url,
             'expires_in_minutes' => $ttl,

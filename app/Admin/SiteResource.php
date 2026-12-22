@@ -231,7 +231,7 @@ final class SiteResource extends Resource
     /**
      * The site's newest deployments, as the Deployments card lists them (here and on the site page).
      *
-     * @return list<array{id: int, label: string, meta: string, at: Carbon}>
+     * @return list<array{id: int, label: string, meta: string, at: Carbon, description: ?string, visual_style: ?string, changelog: ?string}>
      */
     public static function deploymentList(Site $site): array
     {
@@ -240,6 +240,7 @@ final class SiteResource extends Resource
             'label' => '#'.$d->id.($d->id === $site->current_deployment_id ? ($site->isLive() ? ' (live)' : ' (current)') : ''),
             'meta' => "{$d->humanFileCount()} · {$d->humanSize()} · {$d->source}".($d->creator ? " · {$d->creator->name}" : ''),
             'at' => Carbon::instance($d->created_at),
+            ...$d->only('description', 'visual_style', 'changelog'),
         ])->values()->all();
     }
 

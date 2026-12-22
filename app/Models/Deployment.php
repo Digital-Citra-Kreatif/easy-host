@@ -8,11 +8,12 @@ use Illuminate\Support\Str;
 
 class Deployment extends Model
 {
-    protected $fillable = ['site_id', 'file_count', 'size_bytes', 'source', 'note', 'created_by'];
+    protected $fillable = ['site_id', 'file_count', 'size_bytes', 'source', 'note', 'created_by', 'description', 'visual_style', 'changelog', 'changes'];
 
     protected function casts(): array
     {
         return [
+            'changes' => 'array',
             'file_count' => 'integer',
             'size_bytes' => 'integer',
         ];

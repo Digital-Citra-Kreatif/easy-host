@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Sunrice\Admin\Ai\Tool;
 use Sunrice\Admin\Panel;
 
-#[Description('Prepare a deployment for a static HTML/CSS/JS site. Creates the site if it does not exist yet, and returns a single-use upload URL and ready-to-run shell command to zip and upload the local build folder. Build locally with index.html. Every push requires description (purpose, audience, main action) and visual_style (actual palette, type, layout and imagery). Write them yourself from the build. Saved only after successful upload.')]
+#[Description('Prepare a deployment for a static HTML/CSS/JS site. Creates the site if it does not exist yet, and returns a single-use upload URL and ready-to-run shell command to zip and upload the local build folder. Build locally with index.html. Every push requires description (purpose, audience, main action) and visual_style (actual palette, type, layout and imagery). Write them yourself from the build. Include a concise note describing what changed. Snapshots and changelog are saved only after successful upload.')]
 final class DeploySite extends Tool
 {
     protected string $name = 'deploy_site';
@@ -49,6 +49,10 @@ final class DeploySite extends Tool
         $subdomain = is_string($request->get('subdomain')) ? strtolower(trim($request->get('subdomain'))) : null;
         $workspaceInput = $request->get('workspace');
         $note = is_string($request->get('note')) ? trim($request->get('note')) : null;
+
+        if (mb_strlen($note ?? '') > 255) {
+            return Response::error('Keep the deployment note within 255 characters.');
+        }
 
         $site = null;
         if (is_string($siteInput) || is_int($siteInput)) {
@@ -122,7 +126,7 @@ final class DeploySite extends Tool
             'name' => $schema->string()->description('Display name for a new site (e.g. "Acme Landing"). Required when creating a new site.'),
             'subdomain' => $schema->string()->description('Desired subdomain (lowercase letters, numbers, dashes). Optional: generated from name if omitted. If it matches an existing site in your workspace, redeploys to it.'),
             'workspace' => $schema->string()->description('Workspace id or slug for a new site. Optional if you only belong to one workspace.'),
-            'note' => $schema->string()->description('Short note for this deployment (e.g. "v2 hero section").'),
+            'note' => $schema->string()->max(255)->description('Write one specific sentence about visible changes versus the current version. For the first upload, summarize what was built. The server appends file-change counts automatically.'),
         ];
     }
 

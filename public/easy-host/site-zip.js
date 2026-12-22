@@ -161,6 +161,14 @@ function EventList({ heading, empty, items, actionFor = () => null, onSelect = n
                         item.meta && h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
                     );
                 }
+                const details = item.changelog && h('details', { className: 'text-xs text-muted-foreground', style: { overflowWrap: 'anywhere' } },
+                    h('summary', { className: 'cursor-pointer py-1 font-medium' }, t('Version details')),
+                    h('div', { className: 'flex flex-col gap-2 py-2' },
+                        h('p', null, h('strong', null, t('Changes'), ': '), item.changelog),
+                        item.description && h('p', null, h('strong', null, t('About'), ': '), item.description),
+                        item.visual_style && h('p', null, h('strong', null, t('Style'), ': '), item.visual_style),
+                    ),
+                );
                 const action = actionFor(item);
                 const row = { 'data-easyhost-row': item.id, style: { marginInline: '-0.5rem' } };
                 return h('li', { key: item.id ?? i, className: 'flex flex-col py-1 first:pt-0' }, action === null
@@ -178,7 +186,7 @@ function EventList({ heading, empty, items, actionFor = () => null, onSelect = n
                             h('span', { className: 'text-xs break-words text-muted-foreground' }, item.meta),
                             h('span', { className: 'shrink-0 text-xs font-medium text-muted-foreground' }, action),
                         ),
-                    ));
+                    ), details);
             })),
         items.length > SHOWN && h('button', {
             type: 'button', className: 'self-start text-xs font-medium text-muted-foreground hover:text-foreground', onClick: () => setAll(!all),
@@ -394,11 +402,23 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
         if (busy || !deployments?.url) return;
         // Says nothing about whether the site is published: another tab or an AI agent's deploy may have
         // changed that since this page loaded.
-        const question = t('#:id from :date becomes the current deployment. If the site is published, visitors see it right away. You can switch back at any time.', { id: item.id, date: dateTime(item.at) });
+        const question = t('#:id from :date becomes the current deployment and restores its saved site context. If the site is published, visitors see it right away. You can switch back at any time.', { id: item.id, date: dateTime(item.at) });
         ask(question, () => router.post(deployments.url, { deployment: item.id }, {
             preserveScroll: true,
             preserveState: true,
             onStart: () => setRollingBack(true),
+            onSuccess: (page) => {
+                // Use the latest draft: fields remain editable during the request.
+                const restored = savedValues(page.props, saved);
+                form.setDefaults(formValues(restored));
+                form.setData(current => {
+                    const next = { ...current };
+                    for (const key of ['description', 'visual_style']) {
+                        if (current[key] === saved[key]) next[key] = restored[key];
+                    }
+                    return next;
+                });
+            },
             onFinish: () => {
                 setRollingBack(false);
                 setRefocus(item.id);
