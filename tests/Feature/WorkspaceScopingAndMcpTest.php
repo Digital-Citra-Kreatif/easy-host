@@ -136,8 +136,21 @@ class WorkspaceScopingAndMcpTest extends TestCase
 
         $otherSite = app(SiteManager::class)->create($otherWs, 'Secret', 'secret-site', null);
 
+        $context = ['description' => 'Furniture catalog for interior designers to request samples.', 'visual_style' => 'Warm oak tones, serif headlines, large product photos.'];
+        foreach ([[], ['description' => '   '], ['visual_style' => str_repeat('x', 601)]] as $bad) {
+            PanelServer::actingAs($designer)->tool(DeploySite::class, ['name' => 'Incomplete', ...($bad ? $bad + $context : [])])->assertHasErrors();
+        }
+        $this->assertDatabaseMissing('sites', ['name' => 'Incomplete']);
+
+        $schema = app(DeploySite::class)->toArray()['inputSchema'];
+        foreach (array_keys($context) as $key) {
+            $this->assertContains($key, $schema['required']);
+            $this->assertSame(600, $schema['properties'][$key]['maxLength']);
+        }
+
         // 1. Call deploy_site via MCP
         $response = PanelServer::actingAs($designer)->tool(DeploySite::class, [
+            ...$context,
             'name' => 'Client Demo',
             'subdomain' => 'client-demo',
             'note' => 'Initial build',
@@ -174,6 +187,12 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $list = PanelServer::actingAs($designer)->tool(ListDeployments::class, ['site' => 'client-demo']);
         $list->assertOk();
         $listData = $this->mcpJson($list);
+        $guide = $this->mcpJson(PanelServer::actingAs($designer)->tool(EasyHostGuide::class, ['topic' => 'context']));
+        foreach ($context as $key => $value) {
+            $this->assertSame($value, $guide['context']['sites'][0][$key]);
+            $this->assertSame($value, $listData['site'][$key]);
+            $upload->assertJsonPath($key, $value);
+        }
         $this->assertCount(1, $listData['deployments']);
         $this->assertTrue($listData['deployments'][0]['live']);
 
@@ -185,9 +204,26 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $dlTool->assertOk();
         $dlData = $this->mcpJson($dlTool);
 
+        $this->assertSame($context['visual_style'], $dlData['visual_style']);
         $dlResponse = $this->get($dlData['download_url']);
         $dlResponse->assertOk();
         $dlResponse->assertHeader('content-type', 'application/zip');
+
+        $next = ['description' => 'Lighting store for architects.', 'visual_style' => 'Monochrome product grid with cobalt buttons.'];
+        $pending = $this->mcpJson(PanelServer::actingAs($designer)->tool(DeploySite::class, ['site' => 'client-demo', ...$next]));
+        $headers = ['CONTENT_TYPE' => 'application/zip'];
+        $this->call('POST', $pending['upload_url'], [], [], [], $headers, 'bad zip')->assertStatus(422);
+        $this->assertDatabaseHas('sites', ['subdomain' => 'client-demo', ...$context]);
+        $this->call('POST', $pending['upload_url'], [], [], [], $headers, $zipBytes)->assertCreated();
+        $this->assertDatabaseHas('sites', ['subdomain' => 'client-demo', ...$next]);
+
+        $downloader = User::factory()->create()->givePermissionTo(['sunrice.access', 'sites.download']);
+        $ws->users()->attach($downloader->id, ['role' => 'member']);
+        $downloadOnly = $this->mcpJson(PanelServer::actingAs($downloader)->tool(DownloadSite::class, ['site' => 'client-demo']));
+        $this->assertNotEmpty($downloadOnly['download_url']);
+        $this->assertArrayNotHasKey('description', $downloadOnly);
+        $this->assertArrayNotHasKey('visual_style', $downloadOnly);
+        $this->actingAs($designer);
 
         // Unsigned URL is rejected
         $this->get(route('easyhost.sites.signed-download', ['site' => $data['site']['id']]))->assertForbidden();

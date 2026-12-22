@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Sunrice\Admin\Ai\Tool;
 use Sunrice\Admin\Panel;
 
-#[Description('Prepare a deployment for a static HTML/CSS/JS site. Creates the site if it does not exist yet, and returns a single-use upload URL and ready-to-run shell command to zip and upload the local build folder. Always build the project locally first so the folder contains index.html.')]
+#[Description('Prepare a deployment for a static HTML/CSS/JS site. Creates the site if it does not exist yet, and returns a single-use upload URL and ready-to-run shell command to zip and upload the local build folder. Build locally with index.html. Every push requires description (purpose, audience, main action) and visual_style (actual palette, type, layout and imagery). Write them yourself from the build. Saved only after successful upload.')]
 final class DeploySite extends Tool
 {
     protected string $name = 'deploy_site';
@@ -33,6 +33,15 @@ final class DeploySite extends Tool
         $user = $this->user();
         if (! $user) {
             return Response::error('No authenticated user.');
+        }
+
+        $context = [];
+        foreach (['description', 'visual_style'] as $field) {
+            $value = $request->get($field);
+            if (! is_string($value) || trim($value) === '' || mb_strlen(trim($value)) > 600) {
+                return Response::error("Every push requires {$field} (1–600 characters). Inspect the build and follow easyhost_guide(topic=deploy).");
+            }
+            $context[$field] = trim($value);
         }
 
         $siteInput = $request->get('site');
@@ -81,6 +90,7 @@ final class DeploySite extends Tool
             'site_id' => $site->id,
             'user_id' => $user->id,
             'source' => 'mcp',
+            'context' => $context,
             'note' => $note !== '' ? $note : null,
         ], now()->addMinutes($ttl));
 
@@ -94,6 +104,7 @@ final class DeploySite extends Tool
                 'url' => $site->url(),
                 'workspace' => $site->workspace->name,
             ],
+            'pending_context' => $context,
             'upload_url' => $uploadUrl,
             'expires_in_minutes' => $ttl,
             'max_upload_mb' => (int) config('easyhost.max_upload_mb'),
@@ -105,6 +116,8 @@ final class DeploySite extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
+            'description' => $schema->string()->min(1)->max(600)->description('Summarize the current build in its main language: purpose, audience, offering and main visitor action. Not a change log.')->required(),
+            'visual_style' => $schema->string()->min(1)->max(600)->description('Describe visible colors, typography, layout, imagery and motion. Be specific; avoid vague adjectives.')->required(),
             'site' => $schema->string()->description('Existing site id or subdomain to redeploy to. Omit when creating a new site.'),
             'name' => $schema->string()->description('Display name for a new site (e.g. "Acme Landing"). Required when creating a new site.'),
             'subdomain' => $schema->string()->description('Desired subdomain (lowercase letters, numbers, dashes). Optional: generated from name if omitted. If it matches an existing site in your workspace, redeploys to it.'),

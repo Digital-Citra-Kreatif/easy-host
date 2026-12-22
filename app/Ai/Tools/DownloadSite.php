@@ -73,6 +73,7 @@ final class DownloadSite extends Tool
 
         return $this->json([
             'site' => $site->subdomain,
+            ...($this->can('sites.view') ? $site->only('description', 'visual_style') : []),
             'deployment_id' => $deployment?->id ?? $site->current_deployment_id,
             'filename' => $filename,
             'download_url' => $url,

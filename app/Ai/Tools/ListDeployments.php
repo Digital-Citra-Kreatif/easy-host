@@ -16,7 +16,7 @@ use Sunrice\Admin\Ai\Tool;
 use Sunrice\Admin\Panel;
 
 #[IsReadOnly]
-#[Description('List deployments of a site, newest first, showing which deployment is currently live.')]
+#[Description('List deployments of a site, newest first, including the site description, visual_style and current live deployment.')]
 final class ListDeployments extends Tool
 {
     protected string $name = 'list_deployments';
@@ -58,6 +58,7 @@ final class ListDeployments extends Tool
                 'name' => $site->name,
                 'subdomain' => $site->subdomain,
                 'url' => $site->url(),
+                ...$site->only('description', 'visual_style'),
                 'status' => $site->status(),
                 'current_deployment_id' => $site->current_deployment_id,
             ],

@@ -50,6 +50,7 @@ class DeployController extends Controller
                 user: $user,
                 source: (string) ($payload['source'] ?? 'mcp'),
                 note: $payload['note'] ?? null,
+                context: $payload['context'] ?? null,
             );
 
             $deployment = ($payload['source'] ?? 'mcp') === 'mcp'
@@ -64,6 +65,7 @@ class DeployController extends Controller
                 'site_id' => $site->id,
                 'subdomain' => $site->subdomain,
                 'deployment_id' => $deployment->id,
+                ...$site->only('description', 'visual_style'),
                 'file_count' => $deployment->file_count,
                 'size_bytes' => $deployment->size_bytes,
                 'size' => $deployment->humanSize(),
