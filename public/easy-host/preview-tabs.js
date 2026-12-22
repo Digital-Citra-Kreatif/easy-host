@@ -81,24 +81,63 @@
         requestAnimationFrame(linkDomains);
     });
 
+    // Use the shell nonce so the mobile layout works under the existing panel CSP.
+    const styles = document.createElement('style');
+    styles.nonce = document.currentScript.nonce;
+    styles.textContent = `
+        [data-eh-actions] {display:flex;align-items:center;gap:6px;margin-top:4px;width:max-content;white-space:nowrap;overflow-wrap:normal}
+        [data-eh-actions] > * {display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap;min-height:30px;border-radius:7px;cursor:pointer}
+        [data-eh-actions] a {color:#1d4ed8;font-weight:600;padding:0 5px}
+        .dark [data-eh-actions] a {color:#93c5fd}
+        [data-eh-actions] button {width:32px;color:var(--muted-foreground)}
+        [data-eh-actions] > :is(:hover,:focus-visible,[aria-expanded=true]) {background:var(--accent);color:var(--foreground)}
+        @media(max-width: 1023px) {
+            table[data-eh-sites], table[data-eh-sites] :is(thead,tbody) {display:block;width:100%;min-width:0}
+            [data-eh-sites] thead tr {display:flex;align-items:center;gap:8px;padding:4px 14px;flex-wrap:wrap}
+            [data-eh-sites] th {display:none;height:auto;padding:0;width:auto;font-size:12px}
+            [data-eh-sites] th:is([data-eh-col=select],[data-eh-col=name],[data-eh-col=domain],[data-eh-col=updated]) {display:flex;align-items:center}
+            [data-eh-sites] th button:not([role=checkbox]) {padding:0 3px;margin:0;gap:3px;min-height:36px}
+            [data-eh-sites] tbody tr {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:12px 14px 14px}
+            [data-eh-sites] tbody td {display:block;grid-column:1/-1;width:auto;min-width:0;padding:0;white-space:normal;text-align:left}
+            [data-eh-sites] td>div {max-width:none;white-space:normal;overflow-wrap:anywhere}
+            [data-eh-sites] td[data-eh-col=select] {grid-column:1;grid-row:1;display:flex}
+            [data-eh-sites] td[data-eh-col=name] {grid-column:1/3;grid-row:1;font-size:16px;line-height:1.3}
+            [data-eh-sites] td[data-eh-col=select] ~ td[data-eh-col=name] {grid-column:2}
+            [data-eh-sites] td[data-eh-col=name] a {font-weight:600}
+            [data-eh-sites] td[data-eh-col=actions] {grid-column:3;grid-row:1;text-align:right}
+            [data-eh-sites] td[data-eh-col=domain] {grid-row:2;font-size:13px}
+            [data-eh-sites] [data-eh-domain] {color:var(--muted-foreground);text-decoration:none;overflow-wrap:anywhere}
+            [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=updated]) {display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;text-align:right}
+            [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=updated])::before {content:attr(data-eh-label);color:var(--muted-foreground);flex-shrink:0}
+            [data-eh-sites] td[data-eh-col=status] {justify-self:end;align-self:center;pointer-events:none}
+            [data-eh-sites] tr:has([data-eh-actions]) td[data-eh-col=status] {grid-row:2;align-self:end;margin-bottom:11px}
+            [data-eh-sites] [data-eh-actions] {margin:8px 0 0 -6px;gap:3px;font-size:14px}
+            [data-eh-actions] > * {min-height:44px}
+            [data-eh-actions] button {width:44px}
+            [data-eh-actions] a {padding:0 6px}
+        }
+    `;
+    document.head.append(styles);
+
     const actions = (url) => {
         const group = document.createElement('div');
         group.dataset.ehActions = '';
         group.className = 'flex items-center gap-2 text-xs font-medium';
-        group.style.marginTop = '6px';
         const preview = document.createElement('a');
         preview.href = url.href;
         preview.target = '_blank';
         preview.rel = 'noopener noreferrer';
         preview.setAttribute('aria-label', 'Preview');
-        preview.className = 'rounded-md hover:underline';
-        Object.assign(preview.style, { backgroundColor: '#2563eb', color: '#fff', padding: '5px 10px' });
         preview.textContent = 'Preview ↗';
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = 'Peek';
-        button.className = 'rounded-md border hover:bg-accent';
-        button.style.padding = '4px 10px';
+        button.setAttribute('aria-label', 'Peek');
+        const eye = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        for (const [key, value] of Object.entries({width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.8,'aria-hidden':true})) eye.setAttribute(key, value);
+        const path = document.createElementNS(eye.namespaceURI, 'path');
+        path.setAttribute('d', 'M2 12Q5.5 5 12 5T22 12Q18.5 19 12 19T2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0');
+        eye.append(path);
+        button.append(eye);
         button.setAttribute('aria-expanded', 'false');
         button.onpointerenter = event => {
             if (event.pointerType !== 'mouse') return;
@@ -108,7 +147,7 @@
         };
         button.onpointerleave = event => { if (event.pointerType === 'mouse') leave(); };
         button.onclick = () => active === button ? closePeek() : showPeek(button, url);
-        button.setAttribute('aria-controls', 'easyhost-peek');
+
         button.onblur = () => { if (active === button) closePeek(); };
         group.append(preview, button);
         return group;
@@ -119,13 +158,29 @@
         if (location.pathname.replace(/\/$/, '') !== sitesPath || !domainTemplate) return;
         const base = new URL(domainTemplate);
         const ending = base.hostname.slice('preview'.length);
-        for (const header of root.querySelectorAll('table thead th')) {
-            if (header.textContent.trim() !== 'Domain' || !header.querySelector('button')) continue;
-            const table = header.closest('table');
-            const status = [...header.parentElement.cells].find(th => th.textContent.trim() === 'Status');
+        for (const table of root.querySelectorAll('table[data-slot="table"]')) {
+            const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
+            const header = heads.find(th => th.textContent.trim() === 'Domain' && th.querySelector('button'));
+            const status = heads.find(th => th.textContent.trim() === 'Status');
+            if (!heads.length || heads.some(th => th.textContent.trim() === 'Deleted')) {
+                delete table.dataset.ehSites;
+                continue;
+            }
+            table.dataset.ehSites = '';
+            for (const th of heads) {
+                const column = th.querySelector('[role=checkbox]') ? 'select' : th.textContent.trim().toLowerCase();
+                th.dataset.ehCol = column;
+            }
             for (const row of table.querySelectorAll('tbody tr')) {
-                const cell = row.cells[header.cellIndex]?.firstElementChild;
-                if (!cell || row.hasAttribute('aria-hidden')) continue;
+                if (row.hasAttribute('aria-hidden') || row.cells.length !== heads.length) continue;
+                for (const td of row.cells) {
+                    const th = heads[td.cellIndex];
+                    if (!th) continue;
+                    td.dataset.ehCol = th.dataset.ehCol;
+                    td.dataset.ehLabel = th.textContent.trim();
+                }
+                const cell = header && row.cells[header.cellIndex]?.firstElementChild;
+                if (!cell) continue;
                 let link = cell.querySelector('a[data-eh-domain]');
                 const host = (link || cell).textContent.trim();
                 if (!host.endsWith(ending) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(host.slice(0, -ending.length))) continue;
