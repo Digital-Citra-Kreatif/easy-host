@@ -441,9 +441,14 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
             title,
             back: { href: base, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) },
             actions: h(Fragment, null,
-                preview && h(Button, { asChild: true, variant: 'outline' },
+                preview && h(Button, {
+                    asChild: true,
+                    style: { backgroundColor: '#2563eb', color: '#fff', fontWeight: 600 },
+                    onMouseEnter: event => { event.currentTarget.style.backgroundColor = '#1d4ed8'; },
+                    onMouseLeave: event => { event.currentTarget.style.backgroundColor = '#2563eb'; },
+                },
                     h('a', { href: preview.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': preview.label },
-                        t('Preview'), arrowIcon())),
+                        t('Preview'), icon('size-4', 'M7 17 17 7', 'M7 7h10v10'))),
                 can.delete && h(Button, {
                     type: 'button', variant: 'outline', size: 'icon', className: 'text-destructive', 'aria-label': t('Delete :title', { title }), disabled: busy, onClick: remove,
                 }, trashIcon()),
