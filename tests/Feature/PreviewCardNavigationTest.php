@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Site;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Providers\AppServiceProvider;
 use App\Services\SiteManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -46,6 +47,16 @@ class PreviewCardNavigationTest extends TestCase
             ->assertSee('/easy-host/preview-tabs.js?v='.$hash, escape: false)
             ->assertSee('data-easyhost-preview-route="/admin/sites/__site__/preview"', escape: false);
         $this->get('/up')->assertOk()->assertDontSee('preview-tabs.js');
+    }
+
+    public function test_peek_allows_preview_frames_but_not_preview_scripts_in_the_admin_origin(): void
+    {
+        $origin = str_replace('://preview.', '://*.', (new Site(['subdomain' => 'preview']))->url());
+        $this->app->getProvider(AppServiceProvider::class)->boot();
+        $policy = $this->get(route('sunrice.admin.login'))->assertOk()->headers->get('Content-Security-Policy');
+        $this->assertMatchesRegularExpression('~frame-src [^;]*'.preg_quote($origin, '~').'~', $policy);
+        $this->assertDoesNotMatchRegularExpression('~script-src [^;]*'.preg_quote($origin, '~').'~', $policy);
+        $this->assertStringContainsString("frame-ancestors 'none'", $policy);
     }
 
     public function test_open_preview_hands_the_browser_off_to_the_live_subdomain(): void
