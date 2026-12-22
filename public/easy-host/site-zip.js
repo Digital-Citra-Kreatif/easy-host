@@ -16,10 +16,11 @@ const {
 /** Fields shown in the sidebar, in this order. Every other field stays in the main column. */
 const SIDEBAR_FIELDS = ['workspace', 'published'];
 
-// Sunrice's resource editor layout: the form column, and a 20rem sidebar level with its first card.
+// The header spans both columns: 64rem main + 1.5rem gap + 20rem sidebar.
+const FORM = { className: 'flex min-w-0 flex-col gap-6', style: { maxWidth: '85.5rem' } };
 const LAYOUT = 'flex flex-col gap-6 xl:flex-row xl:items-start';
 const MAIN = 'flex max-w-5xl min-w-0 flex-1 flex-col gap-6';
-const SIDEBAR = 'flex min-w-0 flex-col gap-6 xl:mt-16 xl:w-80 xl:shrink-0';
+const SIDEBAR = 'flex min-w-0 flex-col gap-6 xl:w-80 xl:shrink-0';
 
 const icon = (className, ...paths) => h('svg', {
     xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
@@ -328,22 +329,24 @@ function CreateSite({ resource, sections, values, easyhostSite }) {
     useUnsavedChanges(form.isDirty, save);
 
     return h('form', {
-        className: LAYOUT,
+        ...FORM,
         onSubmit: (event) => { event.preventDefault(); save(); },
     },
         h(Head, { title }),
-        h('div', { className: MAIN, 'data-easyhost-main': '' },
-            h(PageHeader, {
-                title, back: { href: list, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) },
-                actions: h(Button, { type: 'submit', disabled: form.processing },
-                    form.processing && spinnerIcon(), t('Create :resource', { resource: resource.singularLabel.toLowerCase() })),
-            }),
-            h(FormSections, { sections: main, data: form.data, errors: form.errors, onChange: change, storageKey }),
-            easyhostSite.url && h(UploadCard, { title: t('Upload a build'), storageKey, hasErrors: Boolean(form.errors.zip) },
-                h(ZipField, { form, input, maxMb: easyhostSite.maxMb, optional: true })),
-        ),
-        h('div', { className: SIDEBAR, 'data-easyhost-sidebar': '' },
-            side.length > 0 && h(FormSections, { sections: side, data: form.data, errors: form.errors, onChange: change, storageKey }),
+        h(PageHeader, {
+            title, back: { href: list, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) },
+            actions: h(Button, { type: 'submit', disabled: form.processing },
+                form.processing && spinnerIcon(), t('Create :resource', { resource: resource.singularLabel.toLowerCase() })),
+        }),
+        h('div', { className: LAYOUT },
+            h('div', { className: MAIN, 'data-easyhost-main': '' },
+                h(FormSections, { sections: main, data: form.data, errors: form.errors, onChange: change, storageKey }),
+                easyhostSite.url && h(UploadCard, { title: t('Upload a build'), storageKey, hasErrors: Boolean(form.errors.zip) },
+                    h(ZipField, { form, input, maxMb: easyhostSite.maxMb, optional: true })),
+            ),
+            h('div', { className: SIDEBAR, 'data-easyhost-sidebar': '' },
+                side.length > 0 && h(FormSections, { sections: side, data: form.data, errors: form.errors, onChange: change, storageKey }),
+            ),
         ),
     );
 }
@@ -427,38 +430,40 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
     }
 
     return h('form', {
-        className: LAYOUT,
+        ...FORM,
         onSubmit: (event) => { event.preventDefault(); save(); },
     },
         h(Head, { title }),
         dialog,
-        h('div', { className: MAIN, 'data-easyhost-main': '' },
-            h(PageHeader, {
-                title,
-                back: { href: base, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) },
-                actions: h(Fragment, null,
-                    can.delete && h(Button, {
-                        type: 'button', variant: 'outline', size: 'icon', className: 'text-destructive', 'aria-label': t('Delete :title', { title }), disabled: busy, onClick: remove,
-                    }, trashIcon()),
-                    h(Button, { type: 'submit', disabled: busy }, form.processing && spinnerIcon(), t('Save')),
-                ),
-            }),
-            h(FormSections, { sections: main, data: form.data, saved, errors: form.errors, onChange: change, storageKey }),
-            easyhostSite.url && h(UploadCard, { title: t('Upload a new build'), storageKey, hasErrors: Boolean(upload.errors.zip) },
-                h('div', { className: 'grid gap-4' },
-                    h(ZipField, { form: upload, input, maxMb: easyhostSite.maxMb }),
-                    h('p', { className: 'text-sm text-muted-foreground' }, t('Uploading uses the saved site settings. Unsaved edits are not included.')),
-                    h('div', { className: 'flex justify-start' },
-                        h(Button, { type: 'button', onClick: sendZip, disabled: busy || !upload.data.zip },
-                            upload.processing ? t('Uploading…') : t('Upload ZIP')),
+        h(PageHeader, {
+            title,
+            back: { href: base, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) },
+            actions: h(Fragment, null,
+                can.delete && h(Button, {
+                    type: 'button', variant: 'outline', size: 'icon', className: 'text-destructive', 'aria-label': t('Delete :title', { title }), disabled: busy, onClick: remove,
+                }, trashIcon()),
+                h(Button, { type: 'submit', disabled: busy }, form.processing && spinnerIcon(), t('Save')),
+            ),
+        }),
+        h('div', { className: LAYOUT },
+            h('div', { className: MAIN, 'data-easyhost-main': '' },
+                h(FormSections, { sections: main, data: form.data, saved, errors: form.errors, onChange: change, storageKey }),
+                easyhostSite.url && h(UploadCard, { title: t('Upload a new build'), storageKey, hasErrors: Boolean(upload.errors.zip) },
+                    h('div', { className: 'grid gap-4' },
+                        h(ZipField, { form: upload, input, maxMb: easyhostSite.maxMb }),
+                        h('p', { className: 'text-sm text-muted-foreground' }, t('Uploading uses the saved site settings. Unsaved edits are not included.')),
+                        h('div', { className: 'flex justify-start' },
+                            h(Button, { type: 'button', onClick: sendZip, disabled: busy || !upload.data.zip },
+                                upload.processing ? t('Uploading…') : t('Upload ZIP')),
+                        ),
                     ),
                 ),
             ),
-        ),
-        h('div', { className: SIDEBAR, 'data-easyhost-sidebar': '' },
-            side.length > 0 && h(FormSections, { sections: side, data: form.data, saved, errors: form.errors, onChange: change, storageKey }),
-            h(InfoCards, { cards: aside }),
-            deployments && h(DeploymentsCard, { deployments, busy, onRollBack: rollBack }),
+            h('div', { className: SIDEBAR, 'data-easyhost-sidebar': '' },
+                side.length > 0 && h(FormSections, { sections: side, data: form.data, saved, errors: form.errors, onChange: change, storageKey }),
+                h(InfoCards, { cards: aside }),
+                deployments && h(DeploymentsCard, { deployments, busy, onRollBack: rollBack }),
+            ),
         ),
     );
 }
