@@ -85,12 +85,11 @@
     const styles = document.createElement('style');
     styles.nonce = document.currentScript.nonce;
     styles.textContent = `
-        [data-eh-actions] {display:flex;align-items:center;gap:6px;margin-top:4px;width:max-content;white-space:nowrap;overflow-wrap:normal}
-        [data-eh-actions] > * {display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap;min-height:30px;border-radius:7px;cursor:pointer}
-        [data-eh-actions] a {color:#1d4ed8;font-weight:600;padding:0 5px}
-        .dark [data-eh-actions] a {color:#93c5fd}
-        [data-eh-actions] button {width:32px;color:var(--muted-foreground)}
-        [data-eh-actions] > :is(:hover,:focus-visible,[aria-expanded=true]) {background:var(--accent);color:var(--foreground)}
+        [data-eh-col=domain] > div:has([data-eh-domain]) {display:flex;align-items:center;gap:6px}
+        [data-eh-domain] {min-width:0;overflow-wrap:anywhere}
+        [data-eh-actions] {display:flex;flex:none}
+        [data-eh-actions] button {display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:7px;cursor:pointer;color:var(--muted-foreground)}
+        [data-eh-actions] button:is(:hover,:focus-visible,[aria-expanded=true]) {background:var(--accent);color:var(--foreground)}
         @media(max-width: 1023px) {
             table[data-eh-sites], table[data-eh-sites] :is(thead,tbody) {display:block;width:100%;min-width:0}
             [data-eh-sites] thead tr {display:flex;align-items:center;gap:8px;padding:4px 14px;flex-wrap:wrap}
@@ -106,29 +105,20 @@
             [data-eh-sites] td[data-eh-col=name] a {font-weight:600}
             [data-eh-sites] td[data-eh-col=actions] {grid-column:3;grid-row:1;text-align:right}
             [data-eh-sites] td[data-eh-col=domain] {grid-row:2;font-size:13px}
-            [data-eh-sites] [data-eh-domain] {color:var(--muted-foreground);text-decoration:none;overflow-wrap:anywhere}
+            [data-eh-sites] [data-eh-domain] {color:#1d4ed8;text-decoration:underline;text-underline-offset:3px}
+            .dark [data-eh-sites] [data-eh-domain] {color:#93c5fd}
             [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=updated]) {display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;text-align:right}
             [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=updated])::before {content:attr(data-eh-label);color:var(--muted-foreground);flex-shrink:0}
-            [data-eh-sites] td[data-eh-col=status] {justify-self:end;align-self:center;pointer-events:none}
-            [data-eh-sites] tr:has([data-eh-actions]) td[data-eh-col=status] {grid-row:2;align-self:end;margin-bottom:11px}
-            [data-eh-sites] [data-eh-actions] {margin:8px 0 0 -6px;gap:3px;font-size:14px}
-            [data-eh-actions] > * {min-height:44px}
-            [data-eh-actions] button {width:44px}
-            [data-eh-actions] a {padding:0 6px}
+            [data-eh-sites] td[data-eh-col=status] {grid-row:3;display:flex;justify-content:space-between;align-items:center;font-size:13px}
+            [data-eh-sites] td[data-eh-col=status]::before {content:attr(data-eh-label);color:var(--muted-foreground)}
+            [data-eh-actions] button {width:44px;height:44px}
         }
     `;
     document.head.append(styles);
 
     const actions = (url) => {
         const group = document.createElement('div');
-        group.dataset.ehActions = '';
-        group.className = 'flex items-center gap-2 text-xs font-medium';
-        const preview = document.createElement('a');
-        preview.href = url.href;
-        preview.target = '_blank';
-        preview.rel = 'noopener noreferrer';
-        preview.setAttribute('aria-label', 'Preview');
-        preview.textContent = 'Preview ↗';
+        group.dataset.ehActions = url.href;
         const button = document.createElement('button');
         button.type = 'button';
         button.setAttribute('aria-label', 'Peek');
@@ -149,7 +139,7 @@
         button.onclick = () => active === button ? closePeek() : showPeek(button, url);
 
         button.onblur = () => { if (active === button) closePeek(); };
-        group.append(preview, button);
+        group.append(button);
         return group;
     };
 
@@ -202,7 +192,7 @@
                 const group = cell.querySelector('[data-eh-actions]');
                 const live = status ? row.cells[status.cellIndex]?.textContent.trim() === 'Live'
                     : available.has(preview.origin) || available.has(preview.href);
-                if (group && (!live || group.firstChild.href !== preview.href)) group.remove();
+                if (group && (!live || group.dataset.ehActions !== preview.href)) group.remove();
                 if (live && !group?.isConnected) cell.append(actions(preview));
             }
         }
