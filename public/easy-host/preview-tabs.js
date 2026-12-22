@@ -31,26 +31,21 @@
         button.setAttribute('aria-describedby', 'easyhost-peek');
         const bounds = button.getBoundingClientRect();
         const space = Math.max(bounds.top, window.innerHeight - bounds.bottom);
-        const width = Math.min(510, window.innerWidth - 24, Math.max(120, (space - 62) * 1.6));
+        const width = Math.min(510, window.innerWidth - 24, Math.max(120, (space - 20) * 1.6));
         const height = width / 1.6;
         const left = Math.max(12, Math.min(bounds.left - width / 2, window.innerWidth - width - 12));
-        const top = bounds.bottom + height + 62 <= window.innerHeight
-            ? bounds.bottom + 8 : Math.max(12, bounds.top - height - 54);
+        const top = bounds.bottom + height + 20 <= window.innerHeight
+            ? bounds.bottom + 8 : Math.max(12, bounds.top - height - 8);
         panel = document.createElement('div');
         panel.dataset.ehPeek = '';
         panel.id = 'easyhost-peek';
         panel.setAttribute('role', 'tooltip');
-        panel.className = 'bg-card text-card-foreground rounded-xl border shadow-lg';
+        panel.setAttribute('aria-label', `Peek: ${url.hostname}`);
         Object.assign(panel.style, {
             position: 'fixed', zIndex: '1000', overflow: 'hidden', width: `${width}px`,
-            left: `${left}px`, top: `${top}px`, boxShadow: '0 14px 46px #0003',
+            left: `${left}px`, top: `${top}px`, height: `${height}px`, borderRadius: '10px',
+            boxShadow: '0 8px 28px #0002', visibility: 'hidden',
         });
-        const caption = document.createElement('div');
-        caption.className = 'truncate text-xs font-medium';
-        caption.style.padding = '12px 16px';
-        caption.textContent = url.hostname;
-        const viewport = document.createElement('div');
-        Object.assign(viewport.style, { height: `${height}px`, overflow: 'hidden', background: 'white', position: 'relative' });
         const frame = document.createElement('iframe');
         frame.title = `Peek: ${url.hostname}`;
         frame.tabIndex = -1;
@@ -59,12 +54,15 @@
         frame.setAttribute('allow', "autoplay 'none'; camera 'none'; microphone 'none'; geolocation 'none'");
         Object.assign(frame.style, {
             pointerEvents: 'none', width: '1360px', height: '850px', maxWidth: 'none', border: '0',
-            transformOrigin: 'top left', transform: `scale(${(width - 2) / 1360})`,
+            transformOrigin: 'top left', transform: `scale(${width / 1360})`,
         });
-        frame.onload = () => { frame.dataset.ready = 'yes'; };
+        frame.onload = () => {
+            if (frame.parentElement !== panel || !panel) return;
+            frame.dataset.ready = 'yes';
+            panel.style.visibility = 'visible';
+        };
         frame.src = url.href;
-        viewport.append(frame);
-        panel.append(caption, viewport);
+        panel.append(frame);
         panel.onpointerenter = () => clearTimeout(closing);
         panel.onpointerleave = leave;
         document.body.append(panel);
