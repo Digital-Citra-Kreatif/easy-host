@@ -354,6 +354,8 @@ function CreateSite({ resource, sections, values, easyhostSite }) {
 function EditSite({ resource, record, sections, values, can, aside = [], easyhostSite }) {
     const base = runtime.adminUrl(resource.path);
     const title = record.title;
+    // The server only supplies this link for a live site. Keep the same scoped route.
+    const preview = aside.flatMap(card => card.links).find(link => link.url.endsWith('/preview'));
     useBreadcrumbs([{ label: resource.label, href: base }, { label: title }]);
     const [main, side] = useMemo(() => layOut(sections, easyhostSite.workspaces), [sections, easyhostSite.workspaces]);
     const saved = useMemo(() => formValues(values), [values]);
@@ -439,6 +441,9 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
             title,
             back: { href: base, label: t('Back to :resource', { resource: resource.label.toLowerCase() }) },
             actions: h(Fragment, null,
+                preview && h(Button, { asChild: true, variant: 'outline' },
+                    h('a', { href: preview.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': preview.label },
+                        t('Preview'), arrowIcon())),
                 can.delete && h(Button, {
                     type: 'button', variant: 'outline', size: 'icon', className: 'text-destructive', 'aria-label': t('Delete :title', { title }), disabled: busy, onClick: remove,
                 }, trashIcon()),
@@ -461,7 +466,7 @@ function EditSite({ resource, record, sections, values, can, aside = [], easyhos
             ),
             h('div', { className: SIDEBAR, 'data-easyhost-sidebar': '' },
                 side.length > 0 && h(FormSections, { sections: side, data: form.data, saved, errors: form.errors, onChange: change, storageKey }),
-                h(InfoCards, { cards: aside }),
+                h(InfoCards, { cards: aside.map(card => ({ ...card, links: card.links.filter(link => link !== preview) })) }),
                 deployments && h(DeploymentsCard, { deployments, busy, onRollBack: rollBack }),
             ),
         ),
