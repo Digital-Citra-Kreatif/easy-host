@@ -175,6 +175,8 @@ class SiteApiTest extends TestCase
 
         foreach ([[$detail->json('data.current_deployment.download_url'), 'two'], [$detail->json('data.deployments.1.download_url'), 'one'], ['sites/alpha/download', 'two']] as [$url, $html]) {
             $response = $this->api($url)->assertOk()->assertHeader('content-type', 'application/zip');
+            $this->assertStringContainsString('no-store', $response->headers->get('cache-control'));
+            $this->assertStringNotContainsString('public', $response->headers->get('cache-control'));
             $zip = new ZipArchive;
             $this->assertTrue($zip->open($response->baseResponse->getFile()->getPathname()));
             $this->assertSame($html, $zip->getFromName('index.html'));

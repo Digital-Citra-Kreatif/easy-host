@@ -68,10 +68,14 @@ class DownloadController extends Controller
             'note' => ($used ? "Deployment #{$used->id}" : 'Current deployment').($viaSignedLink ? ' (signed link)' : ''),
         ]));
 
-        return response()
+        $response = response()
             ->download($zipPath, $this->sites->downloadName($site, $used), [
                 'Content-Type' => 'application/zip',
             ])
             ->deleteFileAfterSend(true);
+        // File responses are public by default: a proxy could keep a ZIP that needs a token or a sign-in.
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 }
