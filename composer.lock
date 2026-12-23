@@ -3931,16 +3931,16 @@
         },
         {
             "name": "sunrice/admin",
-            "version": "v0.8.21",
+            "version": "v0.8.23",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Digital-Citra-Kreatif/sunrice-admin.git",
-                "reference": "dd8b29a88458378caccc1964ecf830645738e8f9"
+                "reference": "5da1dc478bf27d444f5fd2c384a8cba4d02937fe"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Digital-Citra-Kreatif/sunrice-admin/zipball/dd8b29a88458378caccc1964ecf830645738e8f9",
-                "reference": "dd8b29a88458378caccc1964ecf830645738e8f9",
+                "url": "https://api.github.com/repos/Digital-Citra-Kreatif/sunrice-admin/zipball/5da1dc478bf27d444f5fd2c384a8cba4d02937fe",
+                "reference": "5da1dc478bf27d444f5fd2c384a8cba4d02937fe",
                 "shasum": ""
             },
             "require": {
@@ -3984,9 +3984,9 @@
             ],
             "support": {
                 "issues": "https://github.com/Digital-Citra-Kreatif/sunrice-admin/issues",
-                "source": "https://github.com/Digital-Citra-Kreatif/sunrice-admin/tree/v0.8.21"
+                "source": "https://github.com/Digital-Citra-Kreatif/sunrice-admin/tree/v0.8.23"
             },
-            "time": "2026-12-18T11:22:55+00:00"
+            "time": "2026-12-22T15:24:01+00:00"
         },
         {
             "name": "symfony/clock",

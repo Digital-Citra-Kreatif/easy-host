@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Sunrice\Admin\Actions\Permissions\SeedRoles;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Ai\AiToken;
+use Sunrice\Admin\Users\Impersonation;
 use Tests\TestCase;
 
 class McpOAuthTest extends TestCase
@@ -68,6 +69,20 @@ class McpOAuthTest extends TestCase
             $this->assertNotNull($route);
             $this->assertNotContains('web', $route->gatherMiddleware(), "Route {$name} must not use web middleware");
         }
+    }
+
+    public function test_impersonation_cannot_grant_persistent_oauth_access(): void
+    {
+        $actor = User::factory()->create()->assignRole('super-admin');
+        $target = User::factory()->create()->assignRole('member');
+        [$client] = McpOAuthClient::register('QA', ['http://localhost:9876/cb']);
+        [, $challenge] = $this->makePkce();
+        $params = ['client_id' => $client->client_id, 'redirect_uri' => 'http://localhost:9876/cb', 'response_type' => 'code', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256'];
+        $this->actingAs($actor)->post('/admin/users/'.$target->id.'/actions/impersonate')->assertSessionHas(Impersonation::SESSION);
+        $this->assertAuthenticatedAs($target);
+        $this->get('/oauth/authorize?'.http_build_query($params))->assertForbidden();
+        $this->post('/oauth/authorize', $params + ['decision' => 'approve'])->assertForbidden();
+        $this->assertDatabaseCount('mcp_oauth_codes', 0);
     }
 
     public function test_full_oauth_pkce_flow_issues_working_mcp_bearer_token(): void

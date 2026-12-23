@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 use Sunrice\Admin\Actions\Ai\CreateAiToken;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Security\AccountGuard;
+use Sunrice\Admin\Users\Impersonation;
 
 final class McpOAuthController extends Controller
 {
@@ -93,6 +94,7 @@ final class McpOAuthController extends Controller
 
     public function showAuthorize(Request $request, Panel $panel): Response|RedirectResponse
     {
+        abort_if(app(Impersonation::class)->active(), 403, 'Return to your own account before authorizing MCP access.');
         $guard = $panel->getGuard();
         if (Auth::guard($guard)->guest()) {
             return redirect()->guest(Route::has('sunrice.admin.login') ? route('sunrice.admin.login') : '/admin/login');
@@ -132,6 +134,7 @@ final class McpOAuthController extends Controller
 
     public function approveAuthorize(Request $request, Panel $panel): Response|RedirectResponse
     {
+        abort_if(app(Impersonation::class)->active(), 403, 'Return to your own account before authorizing MCP access.');
         $guard = $panel->getGuard();
         if (Auth::guard($guard)->guest()) {
             return redirect()->guest(Route::has('sunrice.admin.login') ? route('sunrice.admin.login') : '/admin/login');
