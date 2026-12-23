@@ -42,6 +42,12 @@ class DownloadController extends Controller
         return $this->streamZip($request, $site, viaSignedLink: true);
     }
 
+    /** Download by an access token; SiteApiController has checked it and the site. */
+    public function api(Request $request, Site $site): BinaryFileResponse
+    {
+        return $this->streamZip($request, $site);
+    }
+
     private function streamZip(Request $request, Site $site, bool $viaSignedLink = false): BinaryFileResponse
     {
         $deployment = null;

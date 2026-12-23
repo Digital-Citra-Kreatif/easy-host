@@ -187,7 +187,7 @@ class SiteManager
             throw new SiteException('The files of that deployment are no longer kept.');
         }
 
-        $path = tempnam(sys_get_temp_dir(), 'easyhost-').'.zip';
+        $path = tempnam(sys_get_temp_dir(), 'easyhost-');
         $zip = new \ZipArchive;
         $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
         foreach (File::allFiles($dir, true) as $file) {
