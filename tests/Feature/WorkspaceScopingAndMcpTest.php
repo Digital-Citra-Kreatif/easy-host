@@ -5,12 +5,15 @@ namespace Tests\Feature;
 use App\Admin\SiteResource;
 use App\Ai\Tools\DeploySite;
 use App\Ai\Tools\DownloadSite;
+use App\Ai\Tools\DuplicateSite;
 use App\Ai\Tools\EasyHostGuide;
 use App\Ai\Tools\ListDeployments;
+use App\Ai\Tools\ListSites;
 use App\Http\Controllers\PreviewController;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\SiteManager;
+use App\Services\SiteStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -64,6 +67,85 @@ class WorkspaceScopingAndMcpTest extends TestCase
         @unlink($path);
 
         return $bytes;
+    }
+
+    public function test_catalog_pages_and_search_stay_in_scope(): void
+    {
+        $u = User::factory()->create()->givePermissionTo(['sunrice.access', 'sites.view']);
+        $ws = Workspace::create(['name' => 'Design', 'slug' => 'design']);
+        $ws->users()->attach($u->id, ['role' => 'member']);
+        $m = app(SiteManager::class);
+        $m->create(Workspace::create(['name' => 'Other', 'slug' => 'other']), 'Hidden', 'hidden', null)->update(['description' => 'Oak']);
+        foreach (range(1, 32) as $i) {
+            $last = $m->create($ws, "Demo $i", "demo-$i", $u);
+        }
+        $last->update(['description' => 'Oak desk', 'visual_style' => 'Minimal']);
+        $call = fn ($args) => $this->mcpJson(PanelServer::actingAs($u)->tool(ListSites::class, $args));
+        $a = $call(['limit' => 30]);
+        $this->assertSame(32, $a['total']);
+        $this->assertCount(30, $a['sites']);
+        $b = $call(['page' => $a['next_page'], 'limit' => 30]);
+        $this->assertNull($b['next_page']);
+        $this->assertCount(32, array_unique(array_column([...$a['sites'], ...$b['sites']], 'id')));
+        $c = $call(['search' => 'oak', 'workspace' => 'design']);
+        $this->assertSame(1, $c['total']);
+        $this->assertSame($last->url(), $c['sites'][0]['url']);
+        $this->assertSame('Oak desk', $c['sites'][0]['description']);
+        $this->assertSame('Minimal', $c['sites'][0]['visual_style']);
+        $this->assertSame(0, $call(['search' => 'oak', 'workspace' => 'other'])['total']);
+        PanelServer::actingAs(User::factory()->create())->tool(ListSites::class, [])->assertHasErrors();
+    }
+
+    public function test_duplicate_current_build_is_independent_and_scoped(): void
+    {
+        $ws = Workspace::create(['name' => 'Design', 'slug' => 'design']);
+        $other = Workspace::create(['name' => 'Other', 'slug' => 'other']);
+        $u = User::factory()->create();
+        $u->assignRole('member');
+        $ws->users()->attach($u->id, ['role' => 'member']);
+        $m = app(SiteManager::class);
+        $source = $m->create($ws, 'Original', 'original', $u);
+        $secret = $m->create($other, 'Hidden', 'hidden', null);
+        $call = fn ($args) => PanelServer::actingAs($u)->tool(DuplicateSite::class, $args + ['site' => 'original', 'name' => 'Copy']);
+        $call([])->assertHasErrors();
+        $files = ['index.html' => '<img src="images/x.png">', 'about/index.html' => 'About', 'css/main.css' => 'body{}', 'js/app.js' => 'let a=1;', 'images/x.png' => "\x89PNG\x00\xff", 'fonts/x.woff2' => "\0font"];
+        $path = tempnam(sys_get_temp_dir(), 'eh-src');
+        file_put_contents($path, $this->makeZipBytes($files));
+        try {
+            $build = $m->deploy($source, $path, $u, context: ['description' => 'Interior', 'visual_style' => 'Warm']);
+            $m->deploy($secret, $path, null);
+        } finally {
+            unlink($path);
+        }
+        foreach ([['site' => 'hidden'], ['site' => (string) $secret->id], ['workspace' => 'other'], ['subdomain' => 'original'], ['subdomain' => '../oops'], ['name' => '   ']] as $bad) {
+            $call($bad)->assertHasErrors();
+        }
+        $viewer = User::factory()->create()->givePermissionTo(['sunrice.access', 'sites.view']);
+        $ws->users()->attach($viewer->id, ['role' => 'member']);
+        PanelServer::actingAs($viewer)->tool(DuplicateSite::class, ['site' => 'original', 'name' => 'Copy'])->assertHasErrors();
+        $this->assertDatabaseCount('sites', 2);
+        $copy = $this->mcpJson($call(['site' => (string) $source->id, 'subdomain' => 'copy-demo']));
+        $this->assertSame('https://copy-demo.demo-ku.com', $copy['url']);
+        $this->assertSame('Interior', $copy['description']);
+        $this->assertSame('Warm', $copy['visual_style']);
+        $this->assertSame('live', $copy['status']);
+        $this->assertNotSame($build->id, $copy['current_deployment_id']);
+        $this->assertSame(count($files), $copy['file_count']);
+        $storage = app(SiteStorage::class);
+        $dir = $storage->deploymentDir('copy-demo', $copy['current_deployment_id']);
+        foreach ($files as $name => $bytes) {
+            $this->assertSame($bytes, file_get_contents($dir.'/'.$name));
+        }
+        file_put_contents($dir.'/index.html', 'new');
+        $this->assertSame($files['index.html'], file_get_contents($storage->deploymentDir('original', $build->id).'/index.html'));
+        $m->unpublish($source);
+        $this->assertSame('offline', $this->mcpJson($call([]))['status']);
+        $this->assertSame($build->id, $source->fresh()->current_deployment_id);
+        $this->assertFalse(app(DuplicateSite::class)->isReadOnly());
+        $this->assertTrue(app(ListSites::class)->isReadOnly());
+        unlink($storage->deploymentDir('original', $build->id).'/images/x.png');
+        $call(['subdomain' => 'incomplete'])->assertHasErrors();
+        $this->assertDatabaseMissing('sites', ['subdomain' => 'incomplete']);
     }
 
     public function test_sites_list_domains_and_author_filters_respect_workspace_access(): void

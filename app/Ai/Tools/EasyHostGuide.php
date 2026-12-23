@@ -65,6 +65,8 @@ final class EasyHostGuide extends Tool
 
         if ($topic === 'all' || $topic === 'manage') {
             $payload['manage'] = [
+                'catalog' => 'list_sites(search?, workspace?, page?, limit?) returns accessible projects with URL, description and visual style. Continue until next_page is null.',
+                'duplicate' => 'duplicate_site(site, name, subdomain?, workspace?) copies the current HTML and local assets into a new independent site. Use the returned id for edits, never the source. To edit locally, download_site on the copy, run its curl command and extract in a fresh directory.',
                 'deployments' => 'Call list_deployments(site="<id or subdomain>") to compare description, visual_style, changelog and changes.base_id per version without a ZIP. A rollback restores the chosen snapshot. Historical reconstructions have changes.reconstructed=true.',
                 'download' => 'Call download_site(site="<id or subdomain>", deployment?=<id>) to get a signed ZIP download URL and curl command.',
                 'actions' => [
@@ -127,15 +129,8 @@ final class EasyHostGuide extends Tool
                 'slug' => $w->slug,
                 'name' => $w->name,
             ])->all(),
-            'sites' => $sites->map(fn (Site $s) => [
-                'id' => $s->id,
-                'subdomain' => $s->subdomain,
-                'name' => $s->name,
-                'workspace' => $s->workspace?->slug,
-                ...$s->only('description', 'visual_style'),
-                'status' => $s->status(),
-                'url' => $s->url(),
-            ])->all(),
+            'sites' => $sites->map(fn (Site $s) => $s->projectInfo())->all(),
+            'catalog' => 'Only 30 recent sites here. Call list_sites and follow next_page for the complete catalog.',
         ];
     }
 

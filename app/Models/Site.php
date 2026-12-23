@@ -48,6 +48,16 @@ class Site extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function projectInfo(): array
+    {
+        return [
+            ...$this->only('id', 'name', 'subdomain', 'description', 'visual_style', 'current_deployment_id'),
+            'workspace' => $this->workspace?->slug,
+            'status' => $this->status(),
+            'url' => $this->url(),
+        ];
+    }
+
     public function url(): string
     {
         $port = parse_url(config('app.url'), PHP_URL_PORT);
