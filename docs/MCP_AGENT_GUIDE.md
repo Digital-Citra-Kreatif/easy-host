@@ -35,10 +35,11 @@ Example: `description`: Katalog furnitur untuk arsitek yang ingin membandingkan 
 ### Manage sites
 - **Deployment history**: `list_deployments(site="<id or subdomain>")`
 - **Download ZIP**: `download_site(site="<id or subdomain>", deployment?=<id>)`
-- **Actions** via `run_action(resource="sites", record=<site_id>, action=..., data=...)`:
-  - `publish` (`data: {}`)
-  - `unpublish` (`data: {}`) — **ask user first**
-  - `clone` (`data: {name, subdomain?, workspace_id?}`)
-  - `rollback` (`data: {deployment?}`)
+- **Actions** via `run_action(resource="sites", action=..., ids=["<site_id>"])`:
+  - `publish`
+  - `unpublish` — **ask user first**
+  - `rollback`: shows the previous deployment. For a specific older one, the user chooses it on the site page in the dashboard.
+- **Copy a site**: `duplicate_site` (not `run_action`)
+- **Edit details**: `save_record(resource="sites", id="<site_id>", values={name, subdomain, published, description, visual_style, recommended})`. Change `recommended` only when the user asks.
 - **Delete**: `delete_record(resource="sites", id=<site_id>)` — **ask user first**
 ```

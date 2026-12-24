@@ -9,6 +9,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\ReferenceUsage;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -27,8 +28,9 @@ final class RecordReferenceUse extends Tool
         }
         $site = $request->get('site');
         $project = $request->get('project');
+        $project = is_string($project) ? Str::squish($project) : $project;
         $hosted = $site !== null;
-        if ($hosted === ($project !== null) || ($hosted ? ! is_int($site) : (! is_string($project) || trim($project) === '' || mb_strlen(trim($project)) > 120))) {
+        if ($hosted === ($project !== null) || ($hosted ? ! is_int($site) : (! is_string($project) || $project === '' || mb_strlen($project) > 120))) {
             return Response::error('Provide either "site" (id of the Easy Host site that used them) or "project" (a stable name of 1–120 characters for a project hosted elsewhere).');
         }
 
@@ -47,7 +49,7 @@ final class RecordReferenceUse extends Tool
         $counted = $usage->record($references, $project, $user);
 
         return $this->json([
-            'project' => $project instanceof Site ? $project->subdomain : trim($project),
+            'project' => $project instanceof Site ? $project->subdomain : $project,
             'counted' => $counted,
             'not_counted_again' => array_values(array_diff($references, $counted)),
         ]);

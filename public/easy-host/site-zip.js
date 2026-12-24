@@ -1,5 +1,5 @@
 // Easy Host's site form (Create and Edit Site). Name, Subdomain and the ZIP upload sit in the main
-// column; Workspace, Published and Recommended sit in the sidebar, above the site's Preview and Deployments cards.
+// column; Workspace, Published and Team pick sit in the sidebar, above the site's Preview and Deployments cards.
 // Choosing an older deployment in the Deployments card rolls back to it, after a confirmation.
 // Sunrice loads this app bundle with its shared React, Inertia, and UI components.
 const runtime = window.Sunrice;

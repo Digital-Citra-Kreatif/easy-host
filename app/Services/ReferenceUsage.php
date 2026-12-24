@@ -63,12 +63,16 @@ final class ReferenceUsage
             : ['user:'.($user?->id ?? 0).':'.sha1(Str::lower(Str::squish($project))), null, Str::squish($project)];
 
         return DB::transaction(function () use ($siteIds, $key, $projectId, $name, $user): array {
-            // Locked in id order: a site purged meanwhile is skipped, and two projects can't miscount.
+            // Locked in id order: a site purged meanwhile is skipped, and no other project counts it at the same time.
             $sites = Site::query()->whereKey($siteIds)->when($projectId !== null, fn ($q) => $q->whereKeyNot($projectId))
                 ->orderBy('id')->lockForUpdate()->get(['id', 'current_deployment_id']);
             $counted = [];
             foreach ($sites as $site) {
-                $added = SiteReference::query()->insertOrIgnore([
+                $usages = SiteReference::query()->where('site_id', $site->id);
+                if ((clone $usages)->where('project_key', $key)->exists()) {
+                    continue;
+                }
+                SiteReference::create([
                     'site_id' => $site->id,
                     'deployment_id' => $site->current_deployment_id,
                     'project_key' => $key,
@@ -77,15 +81,12 @@ final class ReferenceUsage
                     'created_by' => $user?->id,
                     'used_at' => now(),
                 ]);
-                if ($added > 0) {
-                    // Not through the model: being used is not an edit, so updated_at stays.
-                    Site::query()->toBase()->where('id', $site->id)
-                        ->update(['usage_count' => SiteReference::query()->where('site_id', $site->id)->count()]);
-                    $counted[] = $site->id;
-                }
+                // Not through the model: being used is not an edit, so updated_at stays.
+                Site::query()->toBase()->where('id', $site->id)->update(['usage_count' => $usages->count()]);
+                $counted[] = $site->id;
             }
 
             return $counted;
-        });
+        }, 3); // Two projects naming each other can deadlock: the project's own row is locked by its foreign key.
     }
 }

@@ -234,7 +234,7 @@ final class AdminPanelProvider extends PanelProvider
   2. Call `deploy_site` (`site` to update, or `name` + optional `subdomain`/`workspace`/`note` to create).
   3. Run the returned shell command with `<BUILD_DIR>` replaced by the folder containing `index.html` and confirm `{"ok":true}`.
   4. Return the preview URL (all previews automatically send `X-Robots-Tag: noindex` and `robots.txt` `Disallow: /`).
-- **Manage**: `list_deployments`, `download_site`, or `run_action` on `sites` (`publish`, `unpublish`, `clone`, `rollback`). Always ask the user before `unpublish` or `delete_record`.
+- **Manage**: `list_deployments`, `download_site`, or `run_action(resource="sites", action, ids=["<site_id>"])` with `publish`, `unpublish` or `rollback` (to the previous deployment). Edit details with `save_record(resource="sites", id, values)`. Always ask the user before `unpublish` or `delete_record`.
 MD);
     }
 }

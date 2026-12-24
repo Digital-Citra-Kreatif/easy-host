@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Ai\Tools\DeploySite;
 use App\Ai\Tools\DownloadSite;
+use App\Ai\Tools\EasyHostGuide;
 use App\Ai\Tools\ListDeployments;
 use App\Ai\Tools\ListSites;
 use App\Ai\Tools\RecordReferenceUse;
@@ -20,6 +21,8 @@ use Sunrice\Admin\Actions\Permissions\SeedRoles;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\Admin\Ai\AiToken;
 use Sunrice\Admin\Ai\PanelServer;
+use Sunrice\Admin\Ai\Tools\RunAction;
+use Sunrice\Admin\Ai\Tools\SaveRecord;
 use Sunrice\Admin\Resources\EditVersion;
 use Tests\TestCase;
 use ZipArchive;
@@ -165,7 +168,7 @@ class ReferenceUsageTest extends TestCase
         $this->upload($this->prepare(['site' => 'shop', 'references' => [$this->oak->id]])['upload_url'])->assertJsonPath('references_counted', []);
         $this->assertSame([3, 1], $this->counts());
 
-        foreach ([[], ['project' => ' '], ['project' => str_repeat('x', 121)], ['project' => 'A', 'site' => $shop->id], ['site' => $this->hidden->id], ['project' => 'A', 'references' => []], ['project' => 'A', 'references' => [$this->hidden->id]]] as $bad) {
+        foreach ([[], ['project' => ' '], ['project' => "\u{00A0}"], ['project' => str_repeat('x', 121)], ['project' => 'A', 'site' => $shop->id], ['site' => $this->hidden->id], ['project' => 'A', 'references' => []], ['project' => 'A', 'references' => [$this->hidden->id]]] as $bad) {
             $record($bad)->assertHasErrors();
         }
         $viewer = User::factory()->create()->givePermissionTo(['sunrice.access', 'sites.view']);
@@ -261,5 +264,31 @@ class ReferenceUsageTest extends TestCase
         $this->assertSame([$this->oak->id], app(ReferenceUsage::class)->record([$this->oak->id, 999], $this->site('fresh'), null));
         $this->oak->forceDelete();
         $this->assertDatabaseCount('site_references', 0);
+    }
+
+    public function test_the_guides_action_and_edit_examples_work_as_written(): void
+    {
+        foreach ([1, 2] as $i) {
+            $this->upload($this->prepare(['site' => 'oak', 'references' => []])['upload_url'])->assertCreated();
+        }
+        [$second, $first] = $this->oak->deployments()->pluck('id')->all();
+        $guide = $this->answer($this->mcp(EasyHostGuide::class, ['topic' => 'manage']))['manage'];
+        $this->assertSame(['publish', 'unpublish', 'rollback'], array_keys($guide['actions']['available']));
+        $run = function (string $action) use ($guide): void {
+            $ids = str_replace('<site_id>', (string) $this->oak->id, $guide['actions']['available'][$action]['ids']);
+            $this->answer($this->mcp(RunAction::class, ['resource' => $guide['actions']['resource'], 'action' => $action, 'ids' => $ids]));
+        };
+        $run('unpublish');
+        $this->assertFalse($this->oak->fresh()->published);
+        $run('publish');
+        $this->assertTrue($this->oak->fresh()->published);
+        $this->assertSame($second, $this->oak->fresh()->current_deployment_id);
+        $run('rollback');
+        $this->assertSame($first, $this->oak->fresh()->current_deployment_id);
+
+        $this->assertStringContainsString('values={name', $guide['records']);
+        $this->answer($this->mcp(SaveRecord::class, ['resource' => 'sites', 'id' => (string) $this->oak->id, 'values' => ['recommended' => true]]));
+        $this->assertTrue($this->oak->fresh()->recommended);
+        $this->assertSame('Oak', $this->oak->fresh()->name);
     }
 }

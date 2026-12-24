@@ -74,13 +74,13 @@ final class EasyHostGuide extends Tool
                     'tool' => 'run_action',
                     'resource' => 'sites',
                     'available' => [
-                        'publish' => ['record' => '<site_id>', 'data' => []],
-                        'unpublish' => ['record' => '<site_id>', 'data' => [], 'confirm_first' => true],
-                        'clone' => ['record' => '<site_id>', 'data' => ['name' => '<new name>', 'subdomain' => '<optional>', 'workspace_id' => '<optional>']],
-                        'rollback' => ['record' => '<site_id>', 'data' => ['deployment' => '<optional deployment_id; omit for previous>']],
+                        'publish' => ['ids' => ['<site_id>']],
+                        'unpublish' => ['ids' => ['<site_id>'], 'confirm_first' => true],
+                        'rollback' => ['ids' => ['<site_id>'], 'effect' => 'Shows the previous deployment. For a specific older one, ask the user to choose it on the site page in the dashboard.'],
                     ],
+                    'clone' => 'Use duplicate_site: run_action takes no form fields.',
                 ],
-                'records' => 'Use save_record(resource="sites", id=<id>, data={name, subdomain, published, description, visual_style, recommended}) to rename/move a site, or delete_record(resource="sites", id=<id>) after asking the user. Change recommended only when the user asks: it is the team\'s own mark.',
+                'records' => 'Use save_record(resource="sites", id="<id>", values={name, subdomain, published, description, visual_style, recommended}) to rename/move a site, or delete_record(resource="sites", id=<id>) after asking the user. Change recommended only when the user asks: it is the team\'s own mark.',
             ];
         }
 
