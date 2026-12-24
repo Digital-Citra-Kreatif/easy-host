@@ -138,15 +138,32 @@ class ReferenceUsageTest extends TestCase
         $this->assertSame($this->oak->fresh()->current_deployment_id, SiteReference::query()->latest('id')->first()->deployment_id);
     }
 
-    public function test_references_are_required_and_limited_to_the_users_sites(): void
+    public function test_a_deploy_without_references_works_and_counts_nothing(): void
+    {
+        foreach ([[], ['references' => null]] as $i => $input) {
+            $prepared = $this->prepare(['name' => "Old $i", 'subdomain' => "old-$i"] + $input);
+            $this->assertSame([], $prepared['pending_references']);
+            $this->assertStringContainsString("site={$prepared['site']['id']}", $prepared['references_note']);
+            $this->upload($prepared['upload_url'])->assertCreated()->assertJsonPath('references_counted', []);
+        }
+        $this->assertSame([0, 0], $this->counts());
+
+        // The agent can still report afterwards; a later deploy without references takes nothing away.
+        $this->answer($this->mcp(RecordReferenceUse::class, ['references' => [$this->oak->id], 'site' => $prepared['site']['id']]));
+        $this->upload($this->prepare(['site' => 'old-1'])['upload_url'])->assertCreated();
+        $this->assertSame([1, 0], $this->counts());
+        $this->assertArrayNotHasKey('references_note', $this->prepare(['site' => 'old-1', 'references' => []]));
+    }
+
+    public function test_given_references_are_limited_to_the_users_sites(): void
     {
         $this->noir->delete();
-        foreach ([null, 'oak', ['a' => 1], [$this->hidden->id], ['hidden'], [999], [$this->noir->id], [''], [[1]], range(1, 21)] as $bad) {
+        foreach (['oak', ['a' => 1], [$this->hidden->id], ['hidden'], [999], [$this->noir->id], [''], [[1]], range(1, 21)] as $bad) {
             $this->mcp(DeploySite::class, ['name' => 'Bad', 'description' => 'x', 'visual_style' => 'y', 'references' => $bad])->assertHasErrors();
         }
         $this->assertDatabaseMissing('sites', ['name' => 'Bad']);
         $schema = app(DeploySite::class)->toArray()['inputSchema'];
-        $this->assertContains('references', $schema['required']);
+        $this->assertNotContains('references', $schema['required']);
         $this->assertSame('integer', $schema['properties']['references']['items']['type']);
     }
 

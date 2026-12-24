@@ -27,7 +27,7 @@ final class ReferenceUsage
     public function resolve(User $user, mixed $input): array
     {
         if (! is_array($input) || ! array_is_list($input) || count($input) > self::MAX) {
-            throw new SiteException('Provide "references": a list of up to '.self::MAX.' site ids from list_sites, or [] when no existing site was used.');
+            throw new SiteException('"references" must be a list of up to '.self::MAX.' site ids from list_sites.');
         }
         $ids = $user->workspaceIds();
         $found = $unknown = [];

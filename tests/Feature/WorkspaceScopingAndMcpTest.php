@@ -219,7 +219,7 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $otherSite = app(SiteManager::class)->create($otherWs, 'Secret', 'secret-site', null);
 
         $context = ['description' => 'Furniture catalog for interior designers to request samples.', 'visual_style' => 'Warm oak tones, serif headlines, large product photos.'];
-        foreach ([[], ['references' => null], ['references' => [$otherSite->id]], ['description' => '   '], ['visual_style' => str_repeat('x', 601)]] as $bad) {
+        foreach ([[], ['references' => [$otherSite->id]], ['description' => '   '], ['visual_style' => str_repeat('x', 601)]] as $bad) {
             PanelServer::actingAs($designer)->tool(DeploySite::class, ['name' => 'Incomplete', ...($bad ? $bad + $context + ['references' => []] : [])])->assertHasErrors();
         }
         $this->assertDatabaseMissing('sites', ['name' => 'Incomplete']);
