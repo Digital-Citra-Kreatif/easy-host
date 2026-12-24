@@ -88,11 +88,14 @@
         [data-eh-actions] {display:flex;flex:none}
         [data-eh-actions] button {display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:7px;cursor:pointer;color:var(--muted-foreground)}
         [data-eh-actions] button:is(:hover,:focus-visible,[aria-expanded=true]) {background:var(--accent);color:var(--foreground)}
+        @media(min-width: 1024px) {
+            [data-eh-sites] [data-eh-domain] {min-width:10rem}
+        }
         @media(max-width: 1023px) {
             table[data-eh-sites], table[data-eh-sites] :is(thead,tbody) {display:block;width:100%;min-width:0}
             [data-eh-sites] thead tr {display:flex;align-items:center;gap:8px;padding:4px 14px;flex-wrap:wrap}
             [data-eh-sites] th {display:none;height:auto;padding:0;width:auto;font-size:12px}
-            [data-eh-sites] th:is([data-eh-col=select],[data-eh-col=name],[data-eh-col=domain],[data-eh-col=updated]) {display:flex;align-items:center}
+            [data-eh-sites] th:is([data-eh-col=select],[data-eh-col=name],[data-eh-col=domain],[data-eh-col=used],[data-eh-col=updated]) {display:flex;align-items:center}
             [data-eh-sites] th button:not([role=checkbox]) {padding:0 3px;margin:0;gap:3px;min-height:36px}
             [data-eh-sites] tbody tr {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:12px 14px 14px}
             [data-eh-sites] tbody td {display:block;grid-column:1/-1;width:auto;min-width:0;padding:0;white-space:normal;text-align:left}
@@ -105,8 +108,8 @@
             [data-eh-sites] td[data-eh-col=domain] {grid-row:2;font-size:13px}
             [data-eh-sites] [data-eh-domain] {color:#1d4ed8;text-decoration:underline;text-underline-offset:3px}
             .dark [data-eh-sites] [data-eh-domain] {color:#93c5fd}
-            [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=updated]) {display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;text-align:right}
-            [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=updated])::before {content:attr(data-eh-label);color:var(--muted-foreground);flex-shrink:0}
+            [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=used],[data-eh-col=updated]) {display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;text-align:right}
+            [data-eh-sites] td:is([data-eh-col=author],[data-eh-col=workspace],[data-eh-col=used],[data-eh-col=updated])::before {content:attr(data-eh-label);color:var(--muted-foreground);flex-shrink:0}
             [data-eh-sites] td[data-eh-col=status] {grid-row:3;display:flex;justify-content:space-between;align-items:center;font-size:13px}
             [data-eh-sites] td[data-eh-col=status]::before {content:attr(data-eh-label);color:var(--muted-foreground)}
             [data-eh-actions] button {width:44px;height:44px}

@@ -42,7 +42,7 @@ final class PanelZipUploadController extends Controller
             $site = DB::transaction(function () use ($request, $resource, $save, $activity, $user, $build): Site {
                 /** @var Site $site */
                 $site = SiteResource::newRecord();
-                $save->handle($resource, $site, $request->only('name', 'subdomain', 'workspace', 'published', 'description', 'visual_style'), 'create');
+                $save->handle($resource, $site, $request->only('name', 'subdomain', 'workspace', 'published', 'description', 'visual_style', 'recommended'), 'create');
                 $activity->record('created', $resource->key(), $site, $site->name);
                 $this->sites->install($site, $build, $user, source: 'dashboard', publish: false);
 

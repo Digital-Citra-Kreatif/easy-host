@@ -32,6 +32,8 @@ A token sees the sites in its owner's workspaces (super admins: all). The owner 
 
 `meta.total` counts every site that matches the filters, not the rows left after `after`.
 
+Each site also has `recommended` (the team's mark), `usage_count` (how many projects used it as a design reference), `usage_30d` and `last_used_at`. Agents report this through MCP, so read it as a trend, not an exact number.
+
 `status` is `live`, `offline`, `empty` (no build yet) or `deleted`. Times are UTC. Each build has a `download_url`, which needs the same `Authorization` header.
 
 ## Syncing from a cron job
@@ -43,6 +45,7 @@ A token sees the sites in its owner's workspaces (super admins: all). The owner 
 
 Also run a full sync without `updated_since` about once a week, and remove sites it no longer lists. `updated_since` does not report:
 
+- a change in `usage_count`, `usage_30d` or `last_used_at`
 - a renamed workspace (its name and slug are in every site)
 - existing sites in a workspace the token's owner has just joined
 - a site moved to a workspace the token can't see

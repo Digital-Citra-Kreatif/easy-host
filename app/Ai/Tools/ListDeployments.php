@@ -38,7 +38,7 @@ final class ListDeployments extends Tool
         }
 
         $ids = $user->workspaceIds();
-        $site = Site::query()
+        $site = Site::query()->withUsage()
             ->when($ids !== null, fn ($q) => $q->whereIn('workspace_id', $ids))
             ->where(fn ($q) => ctype_digit($identifier)
                 ? $q->whereKey((int) $identifier)->orWhere('subdomain', $identifier)
@@ -61,6 +61,10 @@ final class ListDeployments extends Tool
                 ...$site->only('description', 'visual_style'),
                 'status' => $site->status(),
                 'current_deployment_id' => $site->current_deployment_id,
+                ...$site->usageInfo(),
+                // Only the references this user may see.
+                'references' => $site->references()->whereHas('site', fn ($q) => $q->when($ids !== null, fn ($w) => $w->whereIn('workspace_id', $ids)))
+                    ->orderBy('site_id')->pluck('site_id')->all(),
             ],
             'deployments' => $deployments->map(fn (Deployment $d) => [
                 'id' => $d->id,

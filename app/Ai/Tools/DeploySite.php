@@ -9,6 +9,7 @@ use App\Http\Controllers\DeployController;
 use App\Models\Site;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\ReferenceUsage;
 use App\Services\SiteManager;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +20,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Sunrice\Admin\Ai\Tool;
 use Sunrice\Admin\Panel;
 
-#[Description('Prepare a deployment for a static HTML/CSS/JS site. Creates the site if it does not exist yet, and returns a single-use upload URL and ready-to-run shell command to zip and upload the local build folder. Build locally with index.html. Every push requires description (purpose, audience, main action) and visual_style (actual palette, type, layout and imagery). Write them yourself from the build. Include a concise note describing what changed. Snapshots and changelog are saved only after successful upload.')]
+#[Description('Prepare a deployment for a static HTML/CSS/JS site. Creates the site if it does not exist yet, and returns a single-use upload URL and ready-to-run shell command to zip and upload the local build folder. Build locally with index.html. Every push requires description (purpose, audience, main action) and visual_style (actual palette, type, layout and imagery). Write them yourself from the build. Include a concise note describing what changed. Pass references: ids of the Easy Host sites whose design or code you used, or []. Snapshots and changelog are saved only after successful upload.')]
 final class DeploySite extends Tool
 {
     protected string $name = 'deploy_site';
@@ -42,6 +43,12 @@ final class DeploySite extends Tool
                 return Response::error("Every push requires {$field} (1–600 characters). Inspect the build and follow easyhost_guide(topic=deploy).");
             }
             $context[$field] = trim($value);
+        }
+
+        try {
+            $references = app(ReferenceUsage::class)->resolve($user, $request->get('references'));
+        } catch (SiteException $e) {
+            return Response::error($e->getMessage());
         }
 
         $siteInput = $request->get('site');
@@ -95,6 +102,7 @@ final class DeploySite extends Tool
             'user_id' => $user->id,
             'source' => 'mcp',
             'context' => $context,
+            'references' => $references,
             'note' => $note !== '' ? $note : null,
         ], now()->addMinutes($ttl));
 
@@ -109,6 +117,7 @@ final class DeploySite extends Tool
                 'workspace' => $site->workspace->name,
             ],
             'pending_context' => $context,
+            'pending_references' => $references,
             'upload_url' => $uploadUrl,
             'expires_in_minutes' => $ttl,
             'max_upload_mb' => (int) config('easyhost.max_upload_mb'),
@@ -122,6 +131,7 @@ final class DeploySite extends Tool
         return [
             'description' => $schema->string()->min(1)->max(600)->description('Summarize the current build in its main language: purpose, audience, offering and main visitor action. Not a change log.')->required(),
             'visual_style' => $schema->string()->min(1)->max(600)->description('Describe visible colors, typography, layout, imagery and motion. Be specific; avoid vague adjectives.')->required(),
+            'references' => $schema->array()->items($schema->integer())->max(ReferenceUsage::MAX)->description('Ids (from list_sites) of the Easy Host sites whose design or code you actually used for this project; [] when none. Leave out sites you only looked at and earlier versions of the same project. Counted once per project, after the upload.')->required(),
             'site' => $schema->string()->description('Existing site id or subdomain to redeploy to. Omit when creating a new site.'),
             'name' => $schema->string()->description('Display name for a new site (e.g. "Acme Landing"). Required when creating a new site.'),
             'subdomain' => $schema->string()->description('Desired subdomain (lowercase letters, numbers, dashes). Optional: generated from name if omitted. If it matches an existing site in your workspace, redeploys to it.'),

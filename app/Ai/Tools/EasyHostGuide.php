@@ -45,7 +45,7 @@ final class EasyHostGuide extends Tool
                 'steps' => [
                     '1. Locate or build static output containing index.html (e.g. run npm run build -> dist/ or out/; plain HTML/CSS/JS uses the folder containing index.html).',
                     '2. Check context.sites first: if updating an existing project, pass site="<subdomain or id>" to deploy_site so you do not create a duplicate.',
-                    '3. Call deploy_site with description and visual_style on EVERY upload. For a new site pass name (and optional subdomain, workspace if you have >1 workspace, note).',
+                    '3. Call deploy_site with description, visual_style and references on EVERY upload. For a new site pass name (and optional subdomain, workspace if you have >1 workspace, note).',
                     '4. Run the returned shell command with <BUILD_DIR> replaced by the folder containing index.html. Expect JSON {"ok":true,...}.',
                     '5. Report the preview url from deploy_site back to the user.',
                 ],
@@ -55,6 +55,7 @@ final class EasyHostGuide extends Tool
                     'description' => 'Explain the offering, intended audience, and what visitors can do. Example: Katalog furnitur untuk arsitek. Pengunjung dapat membandingkan koleksi dan meminta sampel.',
                     'visual_style' => 'Describe palette, type, layout, imagery and motion when visible. Example: Latar krem, judul serif cokelat, foto kayu layar penuh, dan grid produk tiga kolom.',
                 ],
+                'references' => 'Pass `references` on every `deploy_site` call: the ids (from `list_sites`) of the Easy Host sites whose design or code you actually used, several if needed, or `[]` when none. Leave out sites you only viewed or downloaded and earlier versions of the same project. Each counts once per project, so repeating them on a redeploy is harmless. For a project hosted elsewhere call `record_reference_use(references, project)` once. When choosing references, `list_sites(sort="most_used"|"least_used", recommended=true)` shows how often each was used. Pick what fits the brief: popular does not mean best, and rarely used may just mean new.',
                 'rules' => [
                     'Never zip node_modules/, .git/, or .env files.',
                     'For SPA routers (React/Vue/Vite), ensure base path is "/" and include a fallback or 404.html if needed.',
@@ -65,7 +66,7 @@ final class EasyHostGuide extends Tool
 
         if ($topic === 'all' || $topic === 'manage') {
             $payload['manage'] = [
-                'catalog' => 'list_sites(search?, workspace?, page?, limit?) returns accessible projects with URL, description and visual style. Continue until next_page is null.',
+                'catalog' => 'list_sites(search?, workspace?, recommended?, sort?, page?, limit?) returns accessible projects with URL, description, visual style, recommended and usage counts. Continue until next_page is null.',
                 'duplicate' => 'duplicate_site(site, name, subdomain?, workspace?) copies the current HTML and local assets into a new independent site. Use the returned id for edits, never the source. To edit locally, download_site on the copy, run its curl command and extract in a fresh directory.',
                 'deployments' => 'Call list_deployments(site="<id or subdomain>") to compare description, visual_style, changelog and changes.base_id per version without a ZIP. A rollback restores the chosen snapshot. Historical reconstructions have changes.reconstructed=true.',
                 'download' => 'Call download_site(site="<id or subdomain>", deployment?=<id>) to get a signed ZIP download URL and curl command.',
@@ -79,7 +80,7 @@ final class EasyHostGuide extends Tool
                         'rollback' => ['record' => '<site_id>', 'data' => ['deployment' => '<optional deployment_id; omit for previous>']],
                     ],
                 ],
-                'records' => 'Use save_record(resource="sites", id=<id>, data={name, subdomain, published, description, visual_style}) to rename/move a site, or delete_record(resource="sites", id=<id>) after asking the user.',
+                'records' => 'Use save_record(resource="sites", id=<id>, data={name, subdomain, published, description, visual_style, recommended}) to rename/move a site, or delete_record(resource="sites", id=<id>) after asking the user. Change recommended only when the user asks: it is the team\'s own mark.',
             ];
         }
 

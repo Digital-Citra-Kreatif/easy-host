@@ -81,6 +81,10 @@ final class DownloadSite extends Tool
             'download_url' => $url,
             'expires_in_minutes' => $ttl,
             'command' => "curl -fsSL -o \"{$filename}\" \"{$url}\"",
+            // Downloading is not counted as use, so the agent is asked to report it. Not to a token that can't.
+            ...($this->can('sites.view') && $this->can('sites.record-references') ? [
+                'if_used_as_reference' => "If you use this design or its code for another project, report it once: include {$site->id} in deploy_site(references) when that project is deployed here, otherwise call record_reference_use(references=[{$site->id}], project=\"<stable project name>\"). Skip this if you only looked at it or are editing this same site.",
+            ] : []),
         ]);
     }
 

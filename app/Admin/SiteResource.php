@@ -6,6 +6,7 @@ use App\Exceptions\SiteException;
 use App\Http\Middleware\UseEasyHostAdminShell;
 use App\Models\Deployment;
 use App\Models\Site;
+use App\Models\SiteReference;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\SiteManager;
@@ -94,6 +95,9 @@ final class SiteResource extends Resource
                 Toggle::make('published')
                     ->label('Published')
                     ->help('Unpublished sites show an "offline" page. A site needs a deployment before it can be seen.'),
+                Toggle::make('recommended')
+                    ->label('Team pick')
+                    ->help('Recommend this design to AI agents as a reference.'),
             ]),
         ]);
     }
@@ -107,6 +111,7 @@ final class SiteResource extends Resource
                     ->format(fn (string $slug) => $slug.'.'.config('easyhost.preview_domain')),
                 Column::make('creator.name')->label('Author'),
                 Column::make('workspace.name')->label('Workspace'),
+                Column::make('usage_count')->label('Used')->sortable(),
                 Column::make('status')->state(fn (Site $site) => ucfirst($site->status()))->badge(),
                 Column::make('updated_at')->label('Updated')->date('j M Y H:i')->sortable(),
             ])
@@ -118,6 +123,7 @@ final class SiteResource extends Resource
                         ->whereIn('id', self::query()->select('created_by'))
                         ->orderBy('name')->pluck('name', 'id')->all()),
                 Filter::make('published')->label('Published')->boolean(),
+                Filter::make('recommended')->label('Team pick')->boolean(),
             ])
             ->defaultSort('-updated_at')
             ->actions([
@@ -215,17 +221,43 @@ final class SiteResource extends Resource
             $status->link('Download ZIP', route('sunrice.admin.sites.download', $record));
         }
 
+        $usage = self::usageCard($record);
+
         // The site page (public/easy-host/site-zip.js) lists them itself: choosing an older one rolls back.
         if (UseEasyHostAdminShell::drawsSitePage(request())) {
-            return [$status];
+            return [$status, $usage];
         }
 
         return [
             $status,
+            $usage,
             Card::make('Deployments')
                 ->description('Newest first. Use Roll back to show an older one.')
                 ->list('Latest', self::deploymentList($record), empty: 'No deployments yet.'),
         ];
+    }
+
+    /** How often projects used this site as a reference, and the references it used (those the user may see). */
+    private static function usageCard(Site $site): Card
+    {
+        $info = Site::query()->withUsage()->find($site->getKey())?->usageInfo();
+        $ids = self::user()?->workspaceIds();
+        $references = $site->references()->with('site')
+            ->whereHas('site', fn (Builder $q) => $q->when($ids !== null, fn (Builder $w) => $w->whereIn('workspace_id', $ids)))
+            ->orderBy('used_at')->orderBy('id')->get();
+
+        return Card::make('Reference use')
+            ->description('Reported by AI agents, once per project.')
+            ->rows([
+                'Used by' => ($count = $info['usage_count'] ?? 0).' '.str('project')->plural($count),
+                'Last 30 days' => (string) ($info['usage_30d'] ?? 0),
+                'Last used' => isset($info['last_used_at']) ? Carbon::parse($info['last_used_at']) : null,
+            ])
+            ->list('References used here', $references->map(fn (SiteReference $r): array => [
+                'label' => $r->site->name,
+                'meta' => $r->site->subdomain.($r->deployment_id ? " · #{$r->deployment_id}" : ''),
+                'at' => $r->used_at,
+            ])->all(), empty: 'None reported.');
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\SiteException;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\ReferenceUsage;
 use App\Services\SiteManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,6 +59,8 @@ class DeployController extends Controller
                 : $run();
 
             Cache::forget(self::cacheKey($token));
+            // The build is live by now: a failed count is reported, not a failed upload.
+            $counted = rescue(fn () => app(ReferenceUsage::class)->record($payload['references'] ?? [], $site, $user), []);
 
             return response()->json([
                 'ok' => true,
@@ -66,6 +69,7 @@ class DeployController extends Controller
                 'subdomain' => $site->subdomain,
                 'deployment_id' => $deployment->id,
                 ...$deployment->only('description', 'visual_style', 'changelog', 'changes'),
+                'references_counted' => $counted,
                 'file_count' => $deployment->file_count,
                 'size_bytes' => $deployment->size_bytes,
                 'size' => $deployment->humanSize(),

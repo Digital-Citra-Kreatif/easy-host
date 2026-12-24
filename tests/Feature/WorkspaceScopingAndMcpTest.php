@@ -219,8 +219,8 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $otherSite = app(SiteManager::class)->create($otherWs, 'Secret', 'secret-site', null);
 
         $context = ['description' => 'Furniture catalog for interior designers to request samples.', 'visual_style' => 'Warm oak tones, serif headlines, large product photos.'];
-        foreach ([[], ['description' => '   '], ['visual_style' => str_repeat('x', 601)]] as $bad) {
-            PanelServer::actingAs($designer)->tool(DeploySite::class, ['name' => 'Incomplete', ...($bad ? $bad + $context : [])])->assertHasErrors();
+        foreach ([[], ['references' => null], ['references' => [$otherSite->id]], ['description' => '   '], ['visual_style' => str_repeat('x', 601)]] as $bad) {
+            PanelServer::actingAs($designer)->tool(DeploySite::class, ['name' => 'Incomplete', ...($bad ? $bad + $context + ['references' => []] : [])])->assertHasErrors();
         }
         $this->assertDatabaseMissing('sites', ['name' => 'Incomplete']);
 
@@ -233,6 +233,7 @@ class WorkspaceScopingAndMcpTest extends TestCase
         // 1. Call deploy_site via MCP
         $response = PanelServer::actingAs($designer)->tool(DeploySite::class, [
             ...$context,
+            'references' => [],
             'name' => 'Client Demo',
             'subdomain' => 'client-demo',
             'note' => 'Initial build',
@@ -292,7 +293,7 @@ class WorkspaceScopingAndMcpTest extends TestCase
         $dlResponse->assertHeader('content-type', 'application/zip');
 
         $next = ['description' => 'Lighting store for architects.', 'visual_style' => 'Monochrome product grid with cobalt buttons.'];
-        $pending = $this->mcpJson(PanelServer::actingAs($designer)->tool(DeploySite::class, ['site' => 'client-demo', ...$next]));
+        $pending = $this->mcpJson(PanelServer::actingAs($designer)->tool(DeploySite::class, ['site' => 'client-demo', 'references' => [], ...$next]));
         $headers = ['CONTENT_TYPE' => 'application/zip'];
         $this->call('POST', $pending['upload_url'], [], [], [], $headers, 'bad zip')->assertStatus(422);
         $this->assertDatabaseHas('sites', ['subdomain' => 'client-demo', ...$context]);

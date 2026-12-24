@@ -459,9 +459,9 @@ class PanelZipUploadTest extends TestCase
         // public/easy-host/site-zip.js renders these itself: Name and Subdomain in the main column,
         // Workspace (as a select of the shared workspaces) and Published in the sidebar, then the Preview
         // card and its own Deployments card (SitePageRollbackTest).
-        $this->assertSame(['name', 'subdomain', 'description', 'visual_style', 'workspace', 'published'], array_column($edit['props']['sections'][0]['fields'], 'name'));
+        $this->assertSame(['name', 'subdomain', 'description', 'visual_style', 'workspace', 'published', 'recommended'], array_column($edit['props']['sections'][0]['fields'], 'name'));
         $this->assertSame($this->workspace->id, $edit['props']['values']['workspace']);
-        $this->assertSame(['Preview'], array_column($edit['props']['aside'], 'title'));
+        $this->assertSame(['Preview', 'Reference use'], array_column($edit['props']['aside'], 'title'));
         $this->assertCount(1, $edit['props']['easyhostSite']['deployments']['items']);
         $this->assertTrue($edit['props']['can']['delete']);
         // Its Delete is the plain confirm; a "delete" row action with questions would need the stock dialog.

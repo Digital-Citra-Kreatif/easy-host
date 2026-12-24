@@ -60,10 +60,10 @@ class SitePageRollbackTest extends TestCase
         $this->assertSame('1 file · 11 B · mcp · Mia', $deployments['items'][1]['meta']);
 
         // The page draws that card itself; the stock editor keeps its read-only card, listing the same.
-        $this->assertSame(['Preview'], array_column($page['props']['aside'], 'title'));
+        $this->assertSame(['Preview', 'Reference use'], array_column($page['props']['aside'], 'title'));
         $stock = $this->get(route('sunrice.admin.sites.edit', ['record' => $site, 'standard_editor' => 1]))->assertOk()->viewData('page');
-        $this->assertSame(['Preview', 'Deployments'], array_column($stock['props']['aside'], 'title'));
-        $listed = $stock['props']['aside'][1]['blocks'][0]['items'];
+        $this->assertSame(['Preview', 'Reference use', 'Deployments'], array_column($stock['props']['aside'], 'title'));
+        $listed = $stock['props']['aside'][2]['blocks'][0]['items'];
         foreach (['label', 'meta', 'at'] as $key) {
             $this->assertSame(array_column($listed, $key), array_column($deployments['items'], $key));
         }

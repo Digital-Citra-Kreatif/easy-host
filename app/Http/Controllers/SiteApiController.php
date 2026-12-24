@@ -97,6 +97,7 @@ final class SiteApiController extends Controller
 
         return [
             ...$site->only('id', 'name', 'subdomain', 'description', 'visual_style'),
+            ...$site->usageInfo(),
             'url' => $site->url(),
             'status' => $site->status(),
             'workspace' => $site->workspace?->only('id', 'name', 'slug'),
@@ -135,7 +136,7 @@ final class SiteApiController extends Controller
     {
         $ids = $user->workspaceIds();
 
-        return Site::query()->when($ids !== null, fn (Builder $q) => $q->whereIn('workspace_id', $ids));
+        return Site::query()->withUsage()->when($ids !== null, fn (Builder $q) => $q->whereIn('workspace_id', $ids));
     }
 
     /** By id, or else by subdomain (which may be all digits too). */
