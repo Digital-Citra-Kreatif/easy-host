@@ -287,7 +287,7 @@ function ZipField({ form, input, maxMb, optional = false }) {
             }, t('Remove ZIP')),
         ),
         h('p', { id: help, className: 'text-sm text-muted-foreground' },
-            t('Upload a static site with index.html. Maximum :size MB.', { size: maxMb })),
+            t('Upload a static site with index.html at the top of the ZIP, or inside one main folder with nothing next to it. Maximum :size MB.', { size: maxMb })),
         error && h('p', { id: `${id}-error`, role: 'alert', className: 'text-sm text-destructive' }, error),
         form.progress && h('p', { role: 'status', className: 'text-sm text-muted-foreground' },
             t('Uploading ZIP… :percent%', { percent: form.progress.percentage ?? 0 })),

@@ -56,6 +56,6 @@ return [
 
     /* Ignored (silently skipped) when extracting an upload. */
     'ignored_paths' => [
-        '__MACOSX/', '.DS_Store', 'Thumbs.db', '.git/', 'node_modules/',
+        '__MACOSX/', '.DS_Store', 'Thumbs.db', 'desktop.ini', '.git/', 'node_modules/',
     ],
 ];

@@ -40,7 +40,7 @@ class ZipExtractor
             }
 
             if (! isset($files['index.html'])) {
-                throw new SiteException('No index.html found at the root of the upload. Deploy the folder that contains index.html (for a built project: dist/ or build/).');
+                throw new SiteException($this->missingIndex(array_keys($entries), $prefix));
             }
 
             File::ensureDirectoryExists($targetDir);
@@ -160,6 +160,38 @@ class ZipExtractor
         return $first.'/';
     }
 
+    /**
+     * Why no index.html was found, naming what to change in the zip.
+     *
+     * @param  list<string>  $names
+     */
+    private function missingIndex(array $names, string $prefix): string
+    {
+        // Names come from the zip: valid UTF-8 (for the JSON answer) and not too long.
+        $show = fn (string $name): string => '"'.Str::limit(mb_scrub($name, 'UTF-8'), 80).'"';
+        $rule = 'Put index.html at the top of the ZIP, or inside one main folder with nothing next to it.';
+
+        // The index.html closest to the top.
+        $indexes = array_values(array_filter($names, fn (string $name): bool => strtolower(basename($name)) === 'index.html'));
+        usort($indexes, fn (string $a, string $b): int => substr_count($a, '/') <=> substr_count($b, '/'));
+        $index = $indexes[0] ?? null;
+        if ($index === null) {
+            return "No index.html found in the ZIP. {$rule} For a built project, zip its output folder (dist/ or build/).";
+        }
+
+        $folder = dirname($index);
+        if ($folder === '.' || $folder.'/' === $prefix) {
+            return "Rename {$show($index)} to index.html, in lowercase letters.";
+        }
+        if (! str_contains($folder, '/')) {
+            $outside = array_values(array_filter($names, fn (string $name): bool => ! str_starts_with($name, $folder.'/')));
+
+            return "index.html is in the folder {$show($folder)}, but the ZIP also has {$show($outside[0])} outside it. {$rule}";
+        }
+
+        return "index.html is too deep in the ZIP, in {$show($folder)}. Zip that folder itself. {$rule}";
+    }
+
     private function ignored(string $name): bool
     {
         foreach (config('easyhost.ignored_paths', []) as $pattern) {
@@ -167,7 +199,7 @@ class ZipExtractor
                 if (str_starts_with($name, $pattern) || str_contains($name, '/'.$pattern)) {
                     return true;
                 }
-            } elseif (basename($name) === $pattern) {
+            } elseif (strcasecmp(basename($name), $pattern) === 0) {
                 return true;
             }
         }
